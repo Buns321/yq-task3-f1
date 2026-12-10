@@ -37,6 +37,31 @@
 #define OLED_VAL_VCOMH_DESELECT         0x30u
 #define OLED_VAL_CHARGE_PUMP_ON         0x14u
 
+/* 8x8 字库定义（列行式，低位在上，用于 show_hex / show_dec） */
+#define OLED_FONT_W                     8u
+#define OLED_FONT_H                     8u
+#define OLED_FONT_IDX_MINUS             16u
+
+static const uint8_t oled_font_8x8[][OLED_FONT_W] = {
+  {0x3Eu, 0x7Fu, 0x51u, 0x49u, 0x45u, 0x7Fu, 0x3Eu, 0x00u}, /* '0' */
+  {0x00u, 0x40u, 0x42u, 0x7Fu, 0x7Fu, 0x40u, 0x40u, 0x00u}, /* '1' */
+  {0x62u, 0x73u, 0x59u, 0x49u, 0x49u, 0x4Fu, 0x46u, 0x00u}, /* '2' */
+  {0x22u, 0x63u, 0x49u, 0x49u, 0x49u, 0x7Fu, 0x36u, 0x00u}, /* '3' */
+  {0x10u, 0x18u, 0x1Cu, 0x16u, 0x7Fu, 0x7Fu, 0x10u, 0x00u}, /* '4' */
+  {0x27u, 0x67u, 0x45u, 0x45u, 0x45u, 0x7Du, 0x39u, 0x00u}, /* '5' */
+  {0x3Cu, 0x7Eu, 0x4Bu, 0x49u, 0x49u, 0x79u, 0x30u, 0x00u}, /* '6' */
+  {0x03u, 0x03u, 0x71u, 0x79u, 0x0Du, 0x07u, 0x03u, 0x00u}, /* '7' */
+  {0x36u, 0x7Fu, 0x49u, 0x49u, 0x49u, 0x7Fu, 0x36u, 0x00u}, /* '8' */
+  {0x06u, 0x4Fu, 0x49u, 0x49u, 0x69u, 0x3Fu, 0x1Eu, 0x00u}, /* '9' */
+  {0x7Cu, 0x7Eu, 0x13u, 0x11u, 0x13u, 0x7Eu, 0x7Cu, 0x00u}, /* 'A' */
+  {0x7Fu, 0x7Fu, 0x49u, 0x49u, 0x49u, 0x7Fu, 0x36u, 0x00u}, /* 'B' */
+  {0x3Eu, 0x7Fu, 0x41u, 0x41u, 0x41u, 0x63u, 0x22u, 0x00u}, /* 'C' */
+  {0x7Fu, 0x7Fu, 0x41u, 0x41u, 0x63u, 0x3Eu, 0x1Cu, 0x00u}, /* 'D' */
+  {0x7Fu, 0x7Fu, 0x49u, 0x49u, 0x49u, 0x41u, 0x41u, 0x00u}, /* 'E' */
+  {0x7Fu, 0x7Fu, 0x09u, 0x09u, 0x09u, 0x01u, 0x01u, 0x00u}, /* 'F' */
+  {0x00u, 0x08u, 0x08u, 0x08u, 0x08u, 0x08u, 0x00u, 0x00u}, /* '-' */
+};
+
 static void _clr(display_base_t *this) {
   display_i2c_t *self = (display_i2c_t *)this;
   memset(self->video_memory, 0x00, sizeof(self->video_memory));
@@ -184,6 +209,79 @@ static void _draw_clc(display_base_t *this, bool is_color_white, uint8_t o_x, ui
   }
 }
 
+static void _draw_glyph_8x8(display_base_t *this, bool is_color_white, uint16_t x, uint16_t y, uint8_t idx) {
+  const uint8_t *glyph = oled_font_8x8[idx];
+  for (uint8_t col = 0; col < OLED_FONT_W; col++) {
+    uint16_t px = x + col;
+    if (px >= DISPLAY_W) {
+      break;
+    }
+    for (uint8_t row = 0; row < OLED_FONT_H; row++) {
+      uint16_t py = y + row;
+      if (py >= DISPLAY_H) {
+        break;
+      }
+      bool bit_set = ((glyph[col] & (uint8_t)(0x01u << row)) != 0u);
+      _set_point(this, bit_set ? is_color_white : !is_color_white, (uint8_t)px, (uint8_t)py);
+    }
+  }
+}
+
+static void _show_hex(display_base_t *this, bool is_color_white, uint8_t x, uint8_t y, uint32_t num, uint8_t len) {
+  if (len == 0u) {
+    uint32_t tmp = num;
+    len = 1u;
+    while (tmp >= 16u) {
+      tmp /= 16u;
+      len++;
+    }
+  } else if (len > 8u) {
+    len = 8u;
+  }
+
+  uint16_t cur_x = x;
+  for (uint8_t i = 0; i < len; i++) {
+    uint8_t nibble = (uint8_t)((num >> ((len - 1u - i) * 4u)) & 0x0Fu);
+    _draw_glyph_8x8(this, is_color_white, cur_x, y, nibble);
+    cur_x += OLED_FONT_W;
+  }
+}
+
+static void _show_dec(display_base_t *this, bool is_color_white, uint8_t x, uint8_t y, int32_t num, uint8_t len) {
+  uint16_t cur_x = x;
+  uint32_t abs_num;
+
+  if (num < 0) {
+    _draw_glyph_8x8(this, is_color_white, cur_x, y, OLED_FONT_IDX_MINUS);
+    cur_x += OLED_FONT_W;
+    abs_num = (uint32_t)(-(num + 1)) + 1u;
+  } else {
+    abs_num = (uint32_t)num;
+  }
+
+  uint8_t buf[10];
+  uint8_t count = 0;
+  if (len == 0u) {
+    do {
+      buf[count++] = (uint8_t)(abs_num % 10u);
+      abs_num /= 10u;
+    } while (abs_num > 0u);
+  } else {
+    if (len > 10u) {
+      len = 10u;
+    }
+    for (uint8_t i = 0; i < len; i++) {
+      buf[count++] = (uint8_t)(abs_num % 10u);
+      abs_num /= 10u;
+    }
+  }
+
+  for (uint8_t i = count; i > 0u; i--) {
+    _draw_glyph_8x8(this, is_color_white, cur_x, y, buf[i - 1u]);
+    cur_x += OLED_FONT_W;
+  }
+}
+
 static const display_base_ops_t ops = {
   .clr = _clr,
   .update = _update,
@@ -193,6 +291,8 @@ static const display_base_ops_t ops = {
   .set_point = _set_point,
   .draw_line = _draw_line,
   .draw_clc = _draw_clc,
+  .show_hex = _show_hex,
+  .show_dec = _show_dec,
 };
 
 void Dev_Display_I2C_Init(display_i2c_t *this, const char *name, I2C_HandleTypeDef *hi2c, uint16_t dev_addr) {
