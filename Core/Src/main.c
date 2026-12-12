@@ -25,6 +25,9 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "display_i2c.h"
+#include "can_dev.h"
+#include "stm32f1xx_hal.h"
+#include "stm32f1xx_hal_def.h"
 #include <stdbool.h>
 /* USER CODE END Includes */
 
@@ -47,6 +50,19 @@
 
 /* USER CODE BEGIN PV */
 static display_i2c_t dis = {0};
+static can_dev_t can = {0};
+static CAN_FilterTypeDef filter = {
+  .FilterBank = 0,
+  .FilterMode = CAN_FILTERMODE_IDMASK,
+  .FilterScale = CAN_FILTERSCALE_32BIT,
+  .FilterIdHigh = 0x0000,
+  .FilterIdLow = 0x0000,
+  .FilterMaskIdHigh = 0x0000,
+  .FilterMaskIdLow = 0x0000,
+  .FilterFIFOAssignment = CAN_FILTER_FIFO0,
+  .FilterActivation = CAN_FILTER_ENABLE,
+  .SlaveStartFilterBank = 14,
+};
 bool is_master = false;
 /* USER CODE END PV */
 
@@ -93,17 +109,27 @@ int main(void)
   MX_I2C1_Init();
   MX_CAN_Init();
   /* USER CODE BEGIN 2 */
-  Dev_Display_I2C_Init(&dis, "main_dis", &hi2c1, 0x78);
+  Dev_CAN_Init(&can, &hcan, &filter, "main_can");
   is_master = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0) == GPIO_PIN_SET);
+  if (!is_master)
+    Dev_Display_I2C_Init(&dis, "main_dis", &hi2c1, 0x78);
+  uint8_t cnt = 0;
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    dis.base.ops->draw_clc(&dis.base, true, 40, 40, 10, true);
-    dis.base.ops->update(&dis.base);
-    HAL_Delay(10);
+    if (is_master) {
+      can.ops->send(&can, 0x67, &cnt, 1);
+      cnt-=-1;
+      HAL_Delay(100);
+    } else {
+      if (can.ops->receive(&can) == HAL_OK && can.rx_header.StdId == 0x67) {
+        dis.base.ops->show_dec(&dis.base, true, 0, 0, can.rx_data[0], 3);
+        dis.base.ops->update(&dis.base);
+      }
+    }
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
