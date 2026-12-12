@@ -25,7 +25,6 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "display_i2c.h"
-#include "stm32f1xx_hal_gpio.h"
 #include <stdbool.h>
 /* USER CODE END Includes */
 
@@ -104,6 +103,7 @@ int main(void)
   {
     dis.base.ops->draw_clc(&dis.base, true, 40, 40, 10, true);
     dis.base.ops->update(&dis.base);
+    HAL_Delay(10);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
