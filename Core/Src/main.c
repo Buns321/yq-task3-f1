@@ -19,6 +19,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "can.h"
+#include "display_base.h"
 #include "i2c.h"
 #include "gpio.h"
 
@@ -29,6 +30,7 @@
 #include "stm32f1xx_hal.h"
 #include "stm32f1xx_hal_def.h"
 #include <stdbool.h>
+#include <stdint.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -111,8 +113,11 @@ int main(void)
   /* USER CODE BEGIN 2 */
   Dev_CAN_Init(&can, &hcan, &filter, "main_can");
   is_master = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0) == GPIO_PIN_SET);
-  if (!is_master)
+  if (!is_master) {
     Dev_Display_I2C_Init(&dis, "main_dis", &hi2c1, 0x78);
+    // dis.base.ops->draw_line(&dis.base, true, 0, 0, 50, 50);
+    // dis.base.ops->update(&dis.base);
+  }
   uint8_t cnt = 0;
   /* USER CODE END 2 */
 
@@ -126,7 +131,8 @@ int main(void)
       HAL_Delay(100);
     } else {
       if (can.ops->receive(&can) == HAL_OK && can.rx_header.StdId == 0x67) {
-        dis.base.ops->show_dec(&dis.base, true, 0, 0, can.rx_data[0], 3);
+        dis.base.ops->show_hex(&dis.base, true, 0, 0, can.rx_header.StdId, 4);
+        dis.base.ops->show_dec(&dis.base, true, 0, 8, can.rx_data[0], 2);
         dis.base.ops->update(&dis.base);
       }
     }
