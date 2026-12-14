@@ -2,7 +2,6 @@
 #define _ENCODER_DEV
 
 #include "stm32f1xx_hal.h"
-#include <stdint.h>
 
 typedef struct _encoder_dev_ops_t encoder_dev_ops_t;
 
