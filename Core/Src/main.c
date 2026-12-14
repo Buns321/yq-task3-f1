@@ -111,6 +111,8 @@ int main(void)
   MX_I2C1_Init();
   MX_CAN_Init();
   MX_TIM1_Init();
+  MX_TIM3_Init();
+  MX_TIM4_Init();
   /* USER CODE BEGIN 2 */
   Dev_CAN_Init(&can, &hcan, &filter, "main_can");
   is_master = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0) == GPIO_PIN_SET);
