@@ -21,16 +21,15 @@
 #include "can.h"
 #include "i2c.h"
 #include "tim.h"
+#include "usart.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "display_i2c.h"
-#include "can_dev.h"
-#include "stm32f1xx_hal.h"
-#include "stm32f1xx_hal_def.h"
+#include "pid_dev.h"
+#include "usart_dev.h"
+#include "wheel_tb6612.h"
 #include <stdbool.h>
-#include <stdint.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -51,21 +50,25 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-static display_i2c_t dis = {0};
-static can_dev_t can = {0};
-static CAN_FilterTypeDef filter = {
-  .FilterBank = 0,
-  .FilterMode = CAN_FILTERMODE_IDMASK,
-  .FilterScale = CAN_FILTERSCALE_32BIT,
-  .FilterIdHigh = 0x0000,
-  .FilterIdLow = 0x0000,
-  .FilterMaskIdHigh = 0x0000,
-  .FilterMaskIdLow = 0x0000,
-  .FilterFIFOAssignment = CAN_FILTER_FIFO0,
-  .FilterActivation = CAN_FILTER_ENABLE,
-  .SlaveStartFilterBank = 14,
+// whell
+static wheel_dev_t wel = {0};
+static pwm_dev_t wel_pwm = {0};
+static encoder_dev_t wel_enc = {0};
+static wheel_tb6612_pins_t wel_cfg_pin = {
+
 };
-bool is_master = false;
+
+// pid_v
+static pid_dev_t pid_v = {0};
+static pid_cfg_t pid_cfg_v = {
+
+};
+
+// pid_x
+static pid_dev_t pid_x = {0};
+static pid_cfg_t pid_cfg_x = {
+
+};
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -113,32 +116,21 @@ int main(void)
   MX_TIM1_Init();
   MX_TIM3_Init();
   MX_TIM4_Init();
+  MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
-  Dev_CAN_Init(&can, &hcan, &filter, "main_can");
-  is_master = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0) == GPIO_PIN_SET);
-  if (!is_master) {
-    Dev_Display_I2C_Init(&dis, "main_dis", &hi2c1, 0x78);
-    // dis.base.ops->draw_line(&dis.base, true, 0, 0, 50, 50);
-    // dis.base.ops->update(&dis.base);
-  }
-  uint8_t cnt = 0;
+
+  // Init devs:
+  Dev_Wheel_TB6612_Init(&wel, "main_wel", &wel_pwm, &wel_enc, &wel_cfg_pin);
+  Dev_PID_Init(&pid_v, "pid_v", &pid_cfg_v);
+  Dev_PID_Init(&pid_x, "pid_x", &pid_cfg_x);
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    if (is_master) {
-      can.ops->send(&can, 0x67, &cnt, 1);
-      cnt-=-1;
-      HAL_Delay(100);
-    } else {
-      if (can.ops->receive(&can) == HAL_OK && can.rx_header.StdId == 0x67) {
-        dis.base.ops->show_hex(&dis.base, true, 0, 0, can.rx_header.StdId, 4);
-        dis.base.ops->show_dec(&dis.base, true, 0, 8, can.rx_data[0], 2);
-        dis.base.ops->update(&dis.base);
-      }
-    }
+
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
