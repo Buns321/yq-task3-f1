@@ -1,0 +1,29 @@
+#include "usart_dev.h"
+#include <stddef.h>
+
+static int32_t _send(comm_base_t *this, const uint8_t *data, uint16_t len) {
+  usart_dev_t *self = (usart_dev_t *)this;
+  if (self == NULL || self->huart == NULL || (len > 0u && data == NULL)) {
+    return -1;
+  }
+  if (len == 0u) {
+    return 0;
+  }
+
+  HAL_StatusTypeDef status = HAL_UART_Transmit(self->huart, data, len, self->timeout);
+  return (status == HAL_OK) ? (int32_t)len : -1;
+}
+
+static const comm_base_ops_t ops = {
+  .send = _send,
+};
+
+void Dev_USART_Init(usart_dev_t *this, const char *name, UART_HandleTypeDef *huart, uint32_t timeout) {
+  if (this == NULL) {
+    return;
+  }
+
+  Dev_Comm_Base_Init(&this->base, name, &ops);
+  this->huart = huart;
+  this->timeout = timeout;
+}

@@ -1,0 +1,37 @@
+#include "rtt_dev.h"
+#include "SEGGER_RTT.h"
+#include <stdbool.h>
+#include <stddef.h>
+
+static bool s_rtt_inited = false;
+
+static int32_t _send(comm_base_t *this, const uint8_t *data, uint16_t len) {
+  rtt_dev_t *self = (rtt_dev_t *)this;
+  if (self == NULL || (len > 0u && data == NULL)) {
+    return -1;
+  }
+  if (len == 0u) {
+    return 0;
+  }
+
+  unsigned written = SEGGER_RTT_Write(self->channel, data, len);
+  return (written == len) ? (int32_t)written : -1;
+}
+
+static const comm_base_ops_t ops = {
+  .send = _send,
+};
+
+void Dev_RTT_Init(rtt_dev_t *this, const char *name) {
+  if (this == NULL) {
+    return;
+  }
+
+  if (!s_rtt_inited) {
+    SEGGER_RTT_Init();
+    s_rtt_inited = true;
+  }
+
+  Dev_Comm_Base_Init(&this->base, name, &ops);
+  this->channel = 0u;
+}
