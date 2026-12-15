@@ -16,6 +16,7 @@ static int32_t _send(comm_base_t *this, const uint8_t *data, uint16_t len) {
 
 static const comm_base_ops_t ops = {
   .send = _send,
+  .recv = NULL,
 };
 
 void Dev_USART_Init(usart_dev_t *this, const char *name, UART_HandleTypeDef *huart, uint32_t timeout) {

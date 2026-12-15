@@ -5,12 +5,7 @@ static uint32_t _get_counter(encoder_dev_t *this) {
 }
 
 static int32_t _get_speed(encoder_dev_t *this) {
-  uint32_t now_tick = HAL_GetTick();
-  uint32_t dt_ms = now_tick - this->last_tick_ms;
-  uint32_t min_period = (this->sample_period_ms > 0u) ? this->sample_period_ms : 1u;
-  if (dt_ms < min_period) {
-    return this->speed_cnts;
-  }
+  uint32_t dt_ms = (this->sample_period_ms > 0u) ? this->sample_period_ms : 1u;
 
   uint32_t now_cnt = __HAL_TIM_GET_COUNTER(this->htim);
   uint32_t arr = __HAL_TIM_GET_AUTORELOAD(this->htim);
@@ -30,7 +25,6 @@ static int32_t _get_speed(encoder_dev_t *this) {
   }
 
   this->last_counter = now_cnt;
-  this->last_tick_ms = now_tick;
   this->speed_cnts = (int32_t)(((int64_t)delta * 1000) / (int64_t)dt_ms);
 
   return this->speed_cnts;

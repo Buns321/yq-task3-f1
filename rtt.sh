@@ -2,7 +2,7 @@
 set -euo pipefail
 
 RTT_PORT=9090
-RTT_POLL_MS=5
+RTT_POLL_MS=2
 
 if ! command -v openocd >/dev/null 2>&1; then
   echo "Error: openocd not found. Install with: sudo apt install openocd" >&2
