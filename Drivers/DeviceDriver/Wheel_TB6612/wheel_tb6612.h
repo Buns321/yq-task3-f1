@@ -35,6 +35,8 @@ typedef struct _wheel_dev_ops_t {
   float (*get_power)(wheel_dev_t *this);
   uint32_t (*get_counter)(wheel_dev_t *this);
   int32_t (*get_speed)(wheel_dev_t *this);
+  int32_t (*get_total_cnt)(wheel_dev_t *this);
+  void (*reset_total_cnt)(wheel_dev_t *this);
 } wheel_dev_ops_t;
 
 HAL_StatusTypeDef Dev_Wheel_TB6612_Init(

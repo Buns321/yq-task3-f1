@@ -25,14 +25,25 @@ static int32_t _get_speed(encoder_dev_t *this) {
   }
 
   this->last_counter = now_cnt;
+  this->total_cnt += delta;
   this->speed_cnts = (int32_t)(((int64_t)delta * 1000) / (int64_t)dt_ms);
 
   return this->speed_cnts;
 }
 
+static int32_t _get_total_cnt(encoder_dev_t *this) {
+  return this->total_cnt;
+}
+
+static void _reset_total_cnt(encoder_dev_t *this) {
+  this->total_cnt = 0;
+}
+
 static const encoder_dev_ops_t ops = {
   .get_counter = _get_counter,
   .get_speed = _get_speed,
+  .get_total_cnt = _get_total_cnt,
+  .reset_total_cnt = _reset_total_cnt,
 };
 
 HAL_StatusTypeDef Dev_Encoder_Init(
@@ -47,6 +58,7 @@ HAL_StatusTypeDef Dev_Encoder_Init(
   this->htim = htim;
   this->sample_period_ms = sample_period_ms;
   this->speed_cnts = 0;
+  this->total_cnt = 0;
 
   HAL_StatusTypeDef status = HAL_TIM_Encoder_Start(htim, channel);
   if (status != HAL_OK) {

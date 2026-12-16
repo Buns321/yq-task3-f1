@@ -55,6 +55,14 @@ static int32_t _get_speed(wheel_dev_t *this) {
   return this->henc->ops->get_speed(this->henc);
 }
 
+static int32_t _get_total_cnt(wheel_dev_t *this) {
+  return this->henc->ops->get_total_cnt(this->henc);
+}
+
+static void _reset_total_cnt(wheel_dev_t *this) {
+  this->henc->ops->reset_total_cnt(this->henc);
+}
+
 static const wheel_dev_ops_t ops = {
   .set_power = _set_power,
   .brake = _brake,
@@ -63,6 +71,8 @@ static const wheel_dev_ops_t ops = {
   .get_power = _get_power,
   .get_counter = _get_counter,
   .get_speed = _get_speed,
+  .get_total_cnt = _get_total_cnt,
+  .reset_total_cnt = _reset_total_cnt,
 };
 
 HAL_StatusTypeDef Dev_Wheel_TB6612_Init(
