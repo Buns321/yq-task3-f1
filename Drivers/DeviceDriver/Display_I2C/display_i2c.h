@@ -3,7 +3,6 @@
 
 #include "display_base.h"
 #include "stm32f1xx_hal.h"
-#include "stm32f1xx_hal_i2c.h"
 #include <stdint.h>
 
 #define DISPLAY_W 128
