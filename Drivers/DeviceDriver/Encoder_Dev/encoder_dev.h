@@ -1,5 +1,5 @@
-#ifndef _ENCODER_DEV
-#define _ENCODER_DEV
+#ifndef ENCODER_DEV_H
+#define ENCODER_DEV_H
 
 #include "stm32f1xx_hal.h"
 
@@ -42,4 +42,4 @@ HAL_StatusTypeDef Dev_Encoder_Init(
   const char *name,
   const encoder_cfg_t *cfg);
 
-#endif
+#endif // ENCODER_DEV_H

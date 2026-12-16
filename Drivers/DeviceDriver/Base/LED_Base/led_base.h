@@ -1,5 +1,7 @@
-#ifndef _LED_BASE
-#define _LED_BASE
+#ifndef LED_BASE_H
+#define LED_BASE_H
+
+#include <stddef.h>
 
 typedef struct _led_base_ops_t led_base_ops_t;
 
@@ -16,12 +18,12 @@ typedef struct _led_base_t {
 } led_base_t;
 
 typedef struct _led_base_ops_t {
-  void (*turn_on)(led_base_t*);
-  void (*turn_off)(led_base_t*);
-  void (*toggle)(led_base_t*);
-  void (*set_brightness)(led_base_t*, float brightness);
+  void (*turn_on)(led_base_t *this);
+  void (*turn_off)(led_base_t *this);
+  void (*toggle)(led_base_t *this);
+  void (*set_brightness)(led_base_t *this, float brightness);
 } led_base_ops_t;
 
-void Base_LED_Init(led_base_t *this, const char *name, const led_base_ops_t *ops);
+void Dev_LED_Base_Init(led_base_t *this, const char *name, const led_base_ops_t *ops);
 
-#endif // _LED_BASE
+#endif // LED_BASE_H

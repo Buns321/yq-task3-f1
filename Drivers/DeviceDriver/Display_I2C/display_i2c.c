@@ -79,24 +79,24 @@ static void _update(display_base_t *this) {
       OLED_CMD_SET_COL_HIGH | 0x00u,
       OLED_CMD_SET_COL_LOW | 0x00u,
     };
-    HAL_I2C_Master_Transmit(self->hi2c, self->dev_addr, cursor_cmd, sizeof(cursor_cmd), OLED_I2C_TIMEOUT);
+    HAL_I2C_Master_Transmit(self->cfg.hi2c, self->cfg.dev_addr, cursor_cmd, sizeof(cursor_cmd), OLED_I2C_TIMEOUT);
 
     memcpy(&tx_buf[1], self->video_memory[page], DISPLAY_W);
-    HAL_I2C_Master_Transmit(self->hi2c, self->dev_addr, tx_buf, sizeof(tx_buf), OLED_I2C_TIMEOUT);
+    HAL_I2C_Master_Transmit(self->cfg.hi2c, self->cfg.dev_addr, tx_buf, sizeof(tx_buf), OLED_I2C_TIMEOUT);
   }
 }
 
 static void _turn_on(display_base_t *this) {
   display_i2c_t *self = (display_i2c_t *)this;
   uint8_t cmd[] = {OLED_CTRL_CMD, OLED_CMD_DISPLAY_ON};
-  HAL_I2C_Master_Transmit(self->hi2c, self->dev_addr, cmd, sizeof(cmd), OLED_I2C_TIMEOUT);
+  HAL_I2C_Master_Transmit(self->cfg.hi2c, self->cfg.dev_addr, cmd, sizeof(cmd), OLED_I2C_TIMEOUT);
   this->status = DISPLAY_ON;
 }
 
 static void _turn_off(display_base_t *this) {
   display_i2c_t *self = (display_i2c_t *)this;
   uint8_t cmd[] = {OLED_CTRL_CMD, OLED_CMD_DISPLAY_OFF};
-  HAL_I2C_Master_Transmit(self->hi2c, self->dev_addr, cmd, sizeof(cmd), OLED_I2C_TIMEOUT);
+  HAL_I2C_Master_Transmit(self->cfg.hi2c, self->cfg.dev_addr, cmd, sizeof(cmd), OLED_I2C_TIMEOUT);
   this->status = DISPLAY_OFF;
 }
 
@@ -110,7 +110,7 @@ static void _set_brightness(display_base_t *this, float brightness) {
 
   uint8_t contrast = (uint8_t)(brightness * 255.0f + 0.5f);
   uint8_t cmd[] = {OLED_CTRL_CMD, OLED_CMD_SET_CONTRAST, contrast};
-  HAL_I2C_Master_Transmit(self->hi2c, self->dev_addr, cmd, sizeof(cmd), OLED_I2C_TIMEOUT);
+  HAL_I2C_Master_Transmit(self->cfg.hi2c, self->cfg.dev_addr, cmd, sizeof(cmd), OLED_I2C_TIMEOUT);
   this->brightness = brightness;
 }
 
@@ -295,10 +295,14 @@ static const display_base_ops_t ops = {
   .show_dec = _show_dec,
 };
 
-void Dev_Display_I2C_Init(display_i2c_t *this, const char *name, I2C_HandleTypeDef *hi2c, uint16_t dev_addr) {
-  Base_Display_Init(&this->base, name, &ops);
-  this->hi2c = hi2c;
-  this->dev_addr = dev_addr;
+HAL_StatusTypeDef Dev_Display_I2C_Init(
+  display_i2c_t *this, const char *name, const display_i2c_cfg_t *cfg) {
+  if (this == NULL || cfg == NULL || cfg->hi2c == NULL) {
+    return HAL_ERROR;
+  }
+
+  Dev_Display_Base_Init(&this->base, name, &ops);
+  this->cfg = *cfg;
 
   HAL_Delay(100);
 
@@ -320,11 +324,16 @@ void Dev_Display_I2C_Init(display_i2c_t *this, const char *name, I2C_HandleTypeD
     OLED_CMD_SET_CHARGE_PUMP, OLED_VAL_CHARGE_PUMP_ON,
     OLED_CMD_DISPLAY_ON,
   };
-  HAL_I2C_Master_Transmit(this->hi2c, this->dev_addr, init_cmds, sizeof(init_cmds), OLED_I2C_TIMEOUT);
+  HAL_StatusTypeDef status = HAL_I2C_Master_Transmit(
+    this->cfg.hi2c, this->cfg.dev_addr, init_cmds, sizeof(init_cmds), OLED_I2C_TIMEOUT);
+  if (status != HAL_OK) {
+    return status;
+  }
 
   this->base.status = DISPLAY_ON;
   this->base.brightness = (float)OLED_VAL_CONTRAST_DEFAULT / 255.0f;
 
   _clr(&this->base);
   _update(&this->base);
+  return HAL_OK;
 }

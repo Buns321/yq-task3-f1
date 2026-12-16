@@ -2,13 +2,13 @@
 #include <string.h>
 
 static HAL_StatusTypeDef _send(can_dev_t *this, uint32_t std_id, const uint8_t *data, uint8_t len) {
-  if (this == NULL || this->hcan == NULL) {
+  if (this == NULL || this->cfg.hcan == NULL) {
     return HAL_ERROR;
   }
   if (len > CAN_DEV_DLC || (len > 0u && data == NULL)) {
     return HAL_ERROR;
   }
-  if (HAL_CAN_GetTxMailboxesFreeLevel(this->hcan) == 0u) {
+  if (HAL_CAN_GetTxMailboxesFreeLevel(this->cfg.hcan) == 0u) {
     return HAL_BUSY;
   }
 
@@ -25,40 +25,39 @@ static HAL_StatusTypeDef _send(can_dev_t *this, uint32_t std_id, const uint8_t *
   }
 
   uint32_t tx_mailbox = 0u;
-  return HAL_CAN_AddTxMessage(this->hcan, &this->tx_header, this->tx_data, &tx_mailbox);
+  return HAL_CAN_AddTxMessage(this->cfg.hcan, &this->tx_header, this->tx_data, &tx_mailbox);
 }
 
 static HAL_StatusTypeDef _receive(can_dev_t *this) {
-  if (this == NULL || this->hcan == NULL) {
+  if (this == NULL || this->cfg.hcan == NULL) {
     return HAL_ERROR;
   }
 
   uint32_t rx_fifo = CAN_RX_FIFO0;
-  if (this->filter != NULL && this->filter->FilterFIFOAssignment == CAN_FILTER_FIFO1) {
+  if (this->cfg.filter != NULL && this->cfg.filter->FilterFIFOAssignment == CAN_FILTER_FIFO1) {
     rx_fifo = CAN_RX_FIFO1;
   }
 
-  if (HAL_CAN_GetRxFifoFillLevel(this->hcan, rx_fifo) == 0u) {
+  if (HAL_CAN_GetRxFifoFillLevel(this->cfg.hcan, rx_fifo) == 0u) {
     return HAL_TIMEOUT;
   }
 
   memset(this->rx_data, 0, sizeof(this->rx_data));
-  return HAL_CAN_GetRxMessage(this->hcan, rx_fifo, &this->rx_header, this->rx_data);
+  return HAL_CAN_GetRxMessage(this->cfg.hcan, rx_fifo, &this->rx_header, this->rx_data);
 }
 
-static const can_ops_t ops = {
+static const can_dev_ops_t ops = {
   .send = _send,
   .receive = _receive,
 };
 
-HAL_StatusTypeDef Dev_CAN_Init(can_dev_t *this, CAN_HandleTypeDef *hcan, CAN_FilterTypeDef *filter, const char *name) {
-  if (this == NULL || hcan == NULL) {
+HAL_StatusTypeDef Dev_CAN_Init(can_dev_t *this, const char *name, const can_cfg_t *cfg) {
+  if (this == NULL || cfg == NULL || cfg->hcan == NULL) {
     return HAL_ERROR;
   }
 
-  this->hcan = hcan;
-  this->filter = filter;
   this->name = name;
+  this->cfg = *cfg;
   this->ops = &ops;
 
   memset(&this->tx_header, 0, sizeof(this->tx_header));
@@ -71,8 +70,8 @@ HAL_StatusTypeDef Dev_CAN_Init(can_dev_t *this, CAN_HandleTypeDef *hcan, CAN_Fil
   this->tx_header.TransmitGlobalTime = DISABLE;
 
   HAL_StatusTypeDef status;
-  if (this->filter != NULL) {
-    status = HAL_CAN_ConfigFilter(this->hcan, this->filter);
+  if (this->cfg.filter != NULL) {
+    status = HAL_CAN_ConfigFilter(this->cfg.hcan, this->cfg.filter);
   } else {
     CAN_FilterTypeDef default_filter = {
       .FilterBank = 0,
@@ -86,11 +85,11 @@ HAL_StatusTypeDef Dev_CAN_Init(can_dev_t *this, CAN_HandleTypeDef *hcan, CAN_Fil
       .FilterActivation = CAN_FILTER_ENABLE,
       .SlaveStartFilterBank = 14,
     };
-    status = HAL_CAN_ConfigFilter(this->hcan, &default_filter);
+    status = HAL_CAN_ConfigFilter(this->cfg.hcan, &default_filter);
   }
   if (status != HAL_OK) {
     return status;
   }
 
-  return HAL_CAN_Start(this->hcan);
+  return HAL_CAN_Start(this->cfg.hcan);
 }

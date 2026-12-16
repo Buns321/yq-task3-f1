@@ -1,5 +1,5 @@
-#ifndef _WHEEL_BASE
-#define _WHEEL_BASE
+#ifndef WHEEL_BASE_H
+#define WHEEL_BASE_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -27,7 +27,7 @@ typedef struct _ctrl_base_ops_t {
   void (*set_dt)(ctrl_base_t *this, float dt);
 } ctrl_base_ops_t;
 
-void Base_Ctrl_Init(ctrl_base_t *this, const char *name, const ctrl_base_ops_t *ops);
+void Dev_Ctrl_Base_Init(ctrl_base_t *this, const char *name, const ctrl_base_ops_t *ops);
 
 /* ==================== 抽象车轮基类 ==================== */
 
@@ -109,7 +109,7 @@ struct _wheel_ctrl_ops_t {
   void (*set_v_filter_k)(wheel_base_t *this, float k);
 };
 
-void Base_Wheel_Init(
+void Dev_Wheel_Base_Init(
   wheel_base_t *this,
   const char *name,
   const wheel_base_ops_t *ops,
@@ -117,4 +117,4 @@ void Base_Wheel_Init(
   ctrl_base_t *pos_ctrl,
   const wheel_ctrl_cfg_t *ctrl_cfg);
 
-#endif // _WHEEL_BASE
+#endif // WHEEL_BASE_H

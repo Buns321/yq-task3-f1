@@ -231,7 +231,7 @@ static const wheel_ctrl_ops_t _ctrl_ops = {
   .set_v_filter_k = _ctrl_set_v_filter_k,
 };
 
-void Base_Ctrl_Init(ctrl_base_t *this, const char *name, const ctrl_base_ops_t *ops) {
+void Dev_Ctrl_Base_Init(ctrl_base_t *this, const char *name, const ctrl_base_ops_t *ops) {
   if (this == NULL) {
     return;
   }
@@ -244,7 +244,7 @@ void Base_Ctrl_Init(ctrl_base_t *this, const char *name, const ctrl_base_ops_t *
   this->out = 0.0f;
 }
 
-void Base_Wheel_Init(
+void Dev_Wheel_Base_Init(
   wheel_base_t *this,
   const char *name,
   const wheel_base_ops_t *ops,

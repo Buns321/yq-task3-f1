@@ -1,13 +1,13 @@
 #include "wheel_tb6612.h"
 
 static void _write_dir(const wheel_tb6612_t *self, GPIO_PinState in1, GPIO_PinState in2) {
-  HAL_GPIO_WritePin(self->pins.in1_port, self->pins.in1_pin, in1);
-  HAL_GPIO_WritePin(self->pins.in2_port, self->pins.in2_pin, in2);
+  HAL_GPIO_WritePin(self->cfg.pins.in1_port, self->cfg.pins.in1_pin, in1);
+  HAL_GPIO_WritePin(self->cfg.pins.in2_port, self->cfg.pins.in2_pin, in2);
 }
 
 static void _update(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  self->henc->ops->update(self->henc);
+  self->cfg.henc->ops->update(self->cfg.henc);
 }
 
 static void _set_power(wheel_base_t *this, float power) {
@@ -23,20 +23,20 @@ static void _set_power(wheel_base_t *this, float power) {
 
   if (power > 0.0f) {
     _write_dir(self, GPIO_PIN_SET, GPIO_PIN_RESET);
-    self->hpwm->ops->set_duty(self->hpwm, power);
+    self->cfg.hpwm->ops->set_duty(self->cfg.hpwm, power);
   } else if (power < 0.0f) {
     _write_dir(self, GPIO_PIN_RESET, GPIO_PIN_SET);
-    self->hpwm->ops->set_duty(self->hpwm, -power);
+    self->cfg.hpwm->ops->set_duty(self->cfg.hpwm, -power);
   } else {
     _write_dir(self, GPIO_PIN_RESET, GPIO_PIN_RESET);
-    self->hpwm->ops->set_duty(self->hpwm, 0.0f);
+    self->cfg.hpwm->ops->set_duty(self->cfg.hpwm, 0.0f);
   }
 }
 
 static void _brake(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
   this->power = 0.0f;
-  self->hpwm->ops->set_duty(self->hpwm, 0.0f);
+  self->cfg.hpwm->ops->set_duty(self->cfg.hpwm, 0.0f);
   _write_dir(self, GPIO_PIN_SET, GPIO_PIN_SET);
 }
 
@@ -44,12 +44,13 @@ static void _coast(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
   this->power = 0.0f;
   _write_dir(self, GPIO_PIN_RESET, GPIO_PIN_RESET);
-  self->hpwm->ops->set_duty(self->hpwm, 0.0f);
+  self->cfg.hpwm->ops->set_duty(self->cfg.hpwm, 0.0f);
 }
 
 static void _enable(wheel_base_t *this, bool enable) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  HAL_GPIO_WritePin(self->pins.stby_port, self->pins.stby_pin, enable ? GPIO_PIN_SET : GPIO_PIN_RESET);
+  HAL_GPIO_WritePin(
+    self->cfg.pins.stby_port, self->cfg.pins.stby_pin, enable ? GPIO_PIN_SET : GPIO_PIN_RESET);
   this->enabled = enable;
 }
 
@@ -59,47 +60,47 @@ static float _get_power(wheel_base_t *this) {
 
 static uint32_t _get_counter(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  return self->henc->ops->get_counter(self->henc);
+  return self->cfg.henc->ops->get_counter(self->cfg.henc);
 }
 
 static int32_t _get_speed(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  return self->henc->ops->get_speed(self->henc);
+  return self->cfg.henc->ops->get_speed(self->cfg.henc);
 }
 
 static float _get_speed_filtered(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  return self->henc->ops->get_speed_filtered(self->henc);
+  return self->cfg.henc->ops->get_speed_filtered(self->cfg.henc);
 }
 
 static int32_t _get_total_cnt(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  return self->henc->ops->get_total_cnt(self->henc);
+  return self->cfg.henc->ops->get_total_cnt(self->cfg.henc);
 }
 
 static float _get_angle_deg(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  return self->henc->ops->get_angle_deg(self->henc);
+  return self->cfg.henc->ops->get_angle_deg(self->cfg.henc);
 }
 
 static float _get_cnt_per_rev(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  return self->henc->ops->get_cnt_per_rev(self->henc);
+  return self->cfg.henc->ops->get_cnt_per_rev(self->cfg.henc);
 }
 
 static void _set_speed_filter_k(wheel_base_t *this, float k) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  self->henc->ops->set_speed_filter_k(self->henc, k);
+  self->cfg.henc->ops->set_speed_filter_k(self->cfg.henc, k);
 }
 
 static void _reset_total_cnt(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  self->henc->ops->reset_total_cnt(self->henc);
+  self->cfg.henc->ops->reset_total_cnt(self->cfg.henc);
 }
 
 static void _reset_speed_filter(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  self->henc->ops->reset_filter(self->henc);
+  self->cfg.henc->ops->reset_filter(self->cfg.henc);
 }
 
 static const wheel_base_ops_t ops = {
@@ -123,28 +124,27 @@ static const wheel_base_ops_t ops = {
 HAL_StatusTypeDef Dev_Wheel_TB6612_Init(
   wheel_tb6612_t *this,
   const char *name,
-  pwm_dev_t *hpwm,
-  encoder_dev_t *henc,
-  const wheel_tb6612_pins_t *pins,
-  ctrl_base_t *vel_ctrl,
-  ctrl_base_t *pos_ctrl,
-  const wheel_ctrl_cfg_t *ctrl_cfg) {
-  if (this == NULL || hpwm == NULL || henc == NULL || pins == NULL ||
-      pins->in1_port == NULL || pins->in2_port == NULL) {
+  const wheel_tb6612_cfg_t *cfg) {
+  if (this == NULL || cfg == NULL || cfg->hpwm == NULL || cfg->henc == NULL ||
+      cfg->pins.in1_port == NULL || cfg->pins.in2_port == NULL) {
     return HAL_ERROR;
   }
-  if (vel_ctrl != NULL && (vel_ctrl->ops == NULL || vel_ctrl->ops->update == NULL || ctrl_cfg == NULL)) {
+  if (cfg->vel_ctrl != NULL && (cfg->vel_ctrl->ops == NULL || cfg->vel_ctrl->ops->update == NULL)) {
     return HAL_ERROR;
   }
-  if (pos_ctrl != NULL && (pos_ctrl->ops == NULL || pos_ctrl->ops->update == NULL)) {
+  if (cfg->pos_ctrl != NULL && (cfg->pos_ctrl->ops == NULL || cfg->pos_ctrl->ops->update == NULL)) {
     return HAL_ERROR;
   }
 
-  this->hpwm = hpwm;
-  this->henc = henc;
-  this->pins = *pins;
+  this->cfg = *cfg;
 
-  Base_Wheel_Init(&this->base, name, &ops, vel_ctrl, pos_ctrl, ctrl_cfg);
+  Dev_Wheel_Base_Init(
+    &this->base,
+    name,
+    &ops,
+    this->cfg.vel_ctrl,
+    this->cfg.pos_ctrl,
+    (this->cfg.vel_ctrl != NULL) ? &this->cfg.ctrl_cfg : NULL);
 
   _coast(&this->base);
   _enable(&this->base, true);

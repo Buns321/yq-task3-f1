@@ -1,9 +1,10 @@
-#ifndef _COMM_BASE
-#define _COMM_BASE
+#ifndef COMM_BASE_H
+#define COMM_BASE_H
 
-#include "stm32f1xx_hal.h"
-#include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
 typedef struct _comm_base_ops_t comm_base_ops_t;
 
 typedef struct _comm_base_t {
@@ -18,4 +19,4 @@ typedef struct _comm_base_ops_t {
 
 void Dev_Comm_Base_Init(comm_base_t *this, const char *name, const comm_base_ops_t *ops);
 
-#endif // _COMM_BASE
+#endif // COMM_BASE_H
