@@ -23,7 +23,7 @@ static int32_t _recv(comm_base_t *this, uint8_t *buf, uint16_t max_len) {
   if (self == NULL || (max_len > 0u && buf == NULL)) {
     return -1;
   }
-  if (max_len == 0u) {
+  if (max_len == 0u || !SEGGER_RTT_HasData(self->channel)) {
     return 0;
   }
 

@@ -31,8 +31,8 @@ Purpose : User configuration file for RTT.
 #define SEGGER_RTT_MAX_NUM_UP_BUFFERS     (1)
 #define SEGGER_RTT_MAX_NUM_DOWN_BUFFERS   (1)
 
-#define BUFFER_SIZE_UP                    (512)
-#define BUFFER_SIZE_DOWN                  (64)
+#define BUFFER_SIZE_UP                    (1024)
+#define BUFFER_SIZE_DOWN                  (512)
 
 #define SEGGER_RTT_MODE_DEFAULT           SEGGER_RTT_MODE_NO_BLOCK_SKIP
 #define RTT_USE_ASM                       (0)
