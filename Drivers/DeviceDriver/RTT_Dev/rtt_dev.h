@@ -2,7 +2,7 @@
 #define RTT_DEV_H
 
 #include "comm_base.h"
-#include "stm32f1xx_hal.h"
+#include "dev_hal.h"
 
 typedef struct _rtt_cfg_t {
   unsigned channel;

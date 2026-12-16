@@ -49,8 +49,10 @@ static void _coast(wheel_base_t *this) {
 
 static void _enable(wheel_base_t *this, bool enable) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  HAL_GPIO_WritePin(
-    self->cfg.pins.stby_port, self->cfg.pins.stby_pin, enable ? GPIO_PIN_SET : GPIO_PIN_RESET);
+  if (self->cfg.pins.stby_port != NULL) {
+    HAL_GPIO_WritePin(
+      self->cfg.pins.stby_port, self->cfg.pins.stby_pin, enable ? GPIO_PIN_SET : GPIO_PIN_RESET);
+  }
   this->enabled = enable;
 }
 

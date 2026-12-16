@@ -1,7 +1,7 @@
 #ifndef ENCODER_DEV_H
 #define ENCODER_DEV_H
 
-#include "stm32f1xx_hal.h"
+#include "dev_hal.h"
 
 typedef struct _encoder_dev_ops_t encoder_dev_ops_t;
 
@@ -18,7 +18,6 @@ typedef struct _encoder_dev_t {
   encoder_cfg_t cfg;
   const encoder_dev_ops_t *ops;
   uint32_t last_counter;
-  uint32_t last_tick_ms;
   int32_t speed_cnts;
   float speed_filtered;
   int32_t total_cnt;

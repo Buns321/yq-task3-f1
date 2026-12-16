@@ -2,7 +2,7 @@
 #define LED_GPIO_H
 
 #include "led_base.h"
-#include "stm32f1xx_hal.h"
+#include "dev_hal.h"
 
 typedef struct _led_gpio_cfg_t {
   GPIO_TypeDef *port;

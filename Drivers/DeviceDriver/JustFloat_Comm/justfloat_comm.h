@@ -2,7 +2,7 @@
 #define JUSTFLOAT_COMM_H
 
 #include "comm_base.h"
-#include "stm32f1xx_hal.h"
+#include "dev_hal.h"
 #include <stdint.h>
 
 #ifndef JUSTFLOAT_MAX_CH

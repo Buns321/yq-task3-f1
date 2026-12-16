@@ -5,7 +5,10 @@ static inline float _sanitize_filter_k(float k) {
 }
 
 static void _update(encoder_dev_t *this) {
-  uint32_t dt_ms = (this->cfg.sample_period_ms > 0u) ? this->cfg.sample_period_ms : 1u;
+  uint32_t dt_ms = this->cfg.sample_period_ms;
+  if (dt_ms == 0u) {
+    return;
+  }
 
   uint32_t now_cnt = __HAL_TIM_GET_COUNTER(this->cfg.htim);
   uint32_t arr = __HAL_TIM_GET_AUTORELOAD(this->cfg.htim);
@@ -86,7 +89,7 @@ HAL_StatusTypeDef Dev_Encoder_Init(
   encoder_dev_t *this,
   const char *name,
   const encoder_cfg_t *cfg) {
-  if (this == NULL || cfg == NULL || cfg->htim == NULL) {
+  if (this == NULL || cfg == NULL || cfg->htim == NULL || cfg->sample_period_ms == 0u) {
     return HAL_ERROR;
   }
 
@@ -105,6 +108,5 @@ HAL_StatusTypeDef Dev_Encoder_Init(
   }
 
   this->last_counter = __HAL_TIM_GET_COUNTER(this->cfg.htim);
-  this->last_tick_ms = HAL_GetTick();
   return HAL_OK;
 }

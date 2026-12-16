@@ -2,7 +2,7 @@
 #define USART_DEV_H
 
 #include "comm_base.h"
-#include "stm32f1xx_hal.h"
+#include "dev_hal.h"
 
 typedef struct _usart_cfg_t {
   UART_HandleTypeDef *huart;

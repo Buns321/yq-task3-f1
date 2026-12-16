@@ -1,7 +1,7 @@
 #ifndef CAN_DEV_H
 #define CAN_DEV_H
 
-#include "stm32f1xx_hal.h"
+#include "dev_hal.h"
 #include <stdint.h>
 
 #define CAN_DEV_DLC         8u

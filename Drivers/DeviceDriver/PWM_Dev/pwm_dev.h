@@ -1,7 +1,7 @@
 #ifndef PWM_DEV_H
 #define PWM_DEV_H
 
-#include "stm32f1xx_hal.h"
+#include "dev_hal.h"
 #include <stdbool.h>
 
 typedef struct _pwm_dev_ops_t pwm_dev_ops_t;

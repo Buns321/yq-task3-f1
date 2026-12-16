@@ -3,7 +3,7 @@
 
 #include "encoder_dev.h"
 #include "pwm_dev.h"
-#include "stm32f1xx_hal.h"
+#include "dev_hal.h"
 #include "wheel_base.h"
 
 typedef struct _wheel_tb6612_pins_t {
