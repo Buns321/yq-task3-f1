@@ -4,32 +4,53 @@ static inline float _absf(float x) {
   return (x < 0.0f) ? -x : x;
 }
 
+static inline float _clampf(float x, float min_val, float max_val) {
+  if (x < min_val) {
+    return min_val;
+  }
+  if (x > max_val) {
+    return max_val;
+  }
+  return x;
+}
+
 static inline float _sanitize_filter_k(float k) {
   return (k <= 0.0f || k > 1.0f) ? 1.0f : k;
 }
 
-static float _calc_friction_ff(const wheel_ctrl_cfg_t *cfg, float v_ref) {
-  if (cfg->deadzone_ff <= 0.0f) {
-    return 0.0f;
-  }
+static float _calc_feedforward(wheel_ctrl_state_t *s, float v_ref) {
+  const wheel_ctrl_cfg_t *cfg = &s->cfg;
 
-  if (cfg->ff_ramp_speed > 0.0f) {
-    float scale = v_ref / cfg->ff_ramp_speed;
-    if (scale > 1.0f) {
-      scale = 1.0f;
-    } else if (scale < -1.0f) {
-      scale = -1.0f;
+  /* 1. 静摩擦死区前馈 d (零速附近线性斜坡过渡防定点抖动) */
+  float ff_friction = 0.0f;
+  if (cfg->deadzone_ff > 0.0f) {
+    if (cfg->ff_ramp_speed > 0.0f) {
+      float scale = _clampf(v_ref / cfg->ff_ramp_speed, -1.0f, 1.0f);
+      ff_friction = cfg->deadzone_ff * scale;
+    } else if (v_ref > 0.0f) {
+      ff_friction = cfg->deadzone_ff;
+    } else if (v_ref < 0.0f) {
+      ff_friction = -cfg->deadzone_ff;
     }
-    return cfg->deadzone_ff * scale;
   }
 
-  if (v_ref > 0.0f) {
-    return cfg->deadzone_ff;
+  /* 2. 速度黏滞前馈 C * v_ref */
+  float ff_vel = (cfg->vel_ff_k > 0.0f) ? (cfg->vel_ff_k * v_ref) : 0.0f;
+
+  /* 3. 加速度惯量前馈 M * (v_ref[k] - v_ref[k-1]) / dt (首拍对齐防启动尖峰) */
+  float ff_acc = 0.0f;
+  if (!s->ff_initialized) {
+    s->prev_v_ref = v_ref;
+    s->ff_initialized = true;
+  } else if (cfg->acc_ff_k > 0.0f && cfg->dt > 0.0f) {
+    ff_acc = cfg->acc_ff_k * (v_ref - s->prev_v_ref) / cfg->dt;
+    if (cfg->acc_ff_limit > 0.0f) {
+      ff_acc = _clampf(ff_acc, -cfg->acc_ff_limit, cfg->acc_ff_limit);
+    }
   }
-  if (v_ref < 0.0f) {
-    return -cfg->deadzone_ff;
-  }
-  return 0.0f;
+  s->prev_v_ref = v_ref;
+
+  return ff_friction + ff_vel + ff_acc;
 }
 
 static void _ctrl_reset(wheel_base_t *this) {
@@ -54,6 +75,8 @@ static void _ctrl_reset(wheel_base_t *this) {
   s->target_speed_smooth = 0.0f;
   s->target_deg = cur_deg;
   s->target_deg_smooth = cur_deg;
+  s->prev_v_ref = 0.0f;
+  s->ff_initialized = false;
 
   s->v_ref = 0.0f;
   s->actual_v = 0.0f;
@@ -114,8 +137,8 @@ static void _ctrl_step(wheel_base_t *this) {
     s->angle_err = 0.0f;
   }
 
-  /* 3. 静摩擦前馈补偿 (零速附近线性过渡防抖动) */
-  float ff = _calc_friction_ff(&s->cfg, v_ref);
+  /* 3. 物理前馈补偿 (静摩擦 d + 速度 C*v_ref + 加速度 M*dv_ref/dt) */
+  float ff = _calc_feedforward(s, v_ref);
 
   /* 4. 内环：速度控制器 -> 输出占空比 [-1, 1] */
   float out;
@@ -155,6 +178,8 @@ static void _ctrl_set_mode(wheel_base_t *this, wheel_ctrl_mode_e mode) {
       s->pos_ctrl->ops->reset(s->pos_ctrl);
     }
     s->target_speed_smooth = 0.0f;
+    s->prev_v_ref = 0.0f;
+    s->ff_initialized = false;
     s->v_ref = 0.0f;
     s->angle_err = 0.0f;
     s->ff_out = 0.0f;

@@ -42,8 +42,12 @@ typedef enum _wheel_ctrl_mode_e {
 } wheel_ctrl_mode_e;
 
 typedef struct _wheel_ctrl_cfg_t {
-  float deadzone_ff;    /* 静摩擦前馈幅值 (<= 0 关闭) */
-  float ff_ramp_speed;  /* 零速附近前馈线性过渡阈值 (cnt/s, <= 0 退化为符号函数) */
+  float dt;             /* 控制周期 (s, 加速度前馈 > 0 时使用) */
+  float vel_ff_k;       /* 速度黏滞前馈系数 C (<= 0 关闭) */
+  float acc_ff_k;       /* 加速度惯量前馈系数 M (<= 0 关闭, 需 dt > 0) */
+  float acc_ff_limit;   /* 加速度前馈幅值限幅 (<= 0 不限幅, 防阶跃尖峰) */
+  float deadzone_ff;    /* 静摩擦前馈幅值 d (<= 0 关闭) */
+  float ff_ramp_speed;  /* 零速附近静摩擦前馈线性过渡阈值 (cnt/s, <= 0 退化为符号函数) */
   float tar_filter_k;   /* 目标值一阶平滑系数 (0, 1] */
   float v_filter_k;     /* 速度反馈一阶低通系数 (0, 1] */
 } wheel_ctrl_cfg_t;
@@ -59,6 +63,8 @@ typedef struct _wheel_ctrl_state_t {
   float target_speed_smooth;
   float target_deg;
   float target_deg_smooth;
+  float prev_v_ref;
+  bool ff_initialized;
 
   /* 运行观测状态 (只读，供遥测/调试读取) */
   float v_ref;
