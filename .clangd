@@ -1,2 +1,8 @@
 CompileFlags:
   CompilationDatabase: build/Debug
+InlayHints:
+  Enabled: 'Yes'
+  Designators: 'Yes'
+  DeducedTypes: 'Yes'
+  ParameterNames: 'Yes'
+  BlockEnd: 'No'
