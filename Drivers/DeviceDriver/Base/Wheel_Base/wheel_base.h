@@ -1,38 +1,16 @@
 #ifndef WHEEL_BASE_H
 #define WHEEL_BASE_H
 
+#include "pid_dev.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-
-/* ==================== 抽象闭环控制器基类 ==================== */
-
-typedef struct _ctrl_base_ops_t ctrl_base_ops_t;
-
-typedef struct _ctrl_base_t {
-  const char *name;
-  const ctrl_base_ops_t *ops;
-
-  float target;   /* 当前目标设定值 r[k] */
-  float measure;  /* 当前实际测量值 y[k] */
-  float err;      /* 当前控制误差 e[k] */
-  float out;      /* 限幅后的最终输出 u[k] */
-} ctrl_base_t;
-
-typedef struct _ctrl_base_ops_t {
-  float (*update)(ctrl_base_t *this, float target, float measure);
-  float (*update_ff)(ctrl_base_t *this, float target, float measure, float ff);
-  void (*reset)(ctrl_base_t *this);
-  void (*set_limits)(ctrl_base_t *this, float out_min, float out_max);
-  void (*set_dt)(ctrl_base_t *this, float dt);
-} ctrl_base_ops_t;
-
-void Dev_Ctrl_Base_Init(ctrl_base_t *this, const char *name, const ctrl_base_ops_t *ops);
 
 /* ==================== 抽象车轮基类 ==================== */
 
 typedef struct _wheel_base_t wheel_base_t;
 typedef struct _wheel_base_ops_t wheel_base_ops_t;
+typedef struct _wheel_ctrl_t wheel_ctrl_t;
 typedef struct _wheel_ctrl_ops_t wheel_ctrl_ops_t;
 
 typedef enum _wheel_ctrl_mode_e {
@@ -42,20 +20,24 @@ typedef enum _wheel_ctrl_mode_e {
 } wheel_ctrl_mode_e;
 
 typedef struct _wheel_ctrl_cfg_t {
-  float dt;             /* 控制周期 (s, 加速度前馈 > 0 时使用) */
-  float vel_ff_k;       /* 速度黏滞前馈系数 C (<= 0 关闭) */
-  float acc_ff_k;       /* 加速度惯量前馈系数 M (<= 0 关闭, 需 dt > 0) */
-  float acc_ff_limit;   /* 加速度前馈幅值限幅 (<= 0 不限幅, 防阶跃尖峰) */
-  float deadzone_ff;    /* 静摩擦前馈幅值 d (<= 0 关闭) */
-  float ff_ramp_speed;  /* 零速附近静摩擦前馈线性过渡阈值 (cnt/s, <= 0 退化为符号函数) */
-  float tar_filter_k;   /* 目标值一阶平滑系数 (0, 1] */
-  float v_filter_k;     /* 速度反馈一阶低通系数 (0, 1] */
+  float dt;                /* 控制周期 (s, 前馈微分 > 0 时使用) */
+  float vel_ff_k;          /* 速度黏滞前馈系数 C (<= 0 关闭) */
+  float acc_ff_k;          /* 加速度惯量前馈系数 M (<= 0 关闭, 需 dt > 0) */
+  float acc_ff_limit;      /* 加速度前馈幅值限幅 (<= 0 不限幅, 防阶跃尖峰) */
+  float pos_vff_k;         /* 位置外环指令速度前馈比例 (<= 0 关闭, 需 dt > 0) */
+  float pos_vff_limit;     /* 位置外环速度前馈限幅 (cnt/s, <= 0 不单独限幅) */
+  float pos_vff_filter_k;  /* 位置外环速度前馈一阶低通系数 (0, 1], 平滑滑块/阶跃尖峰 */
+  float deadzone_ff;       /* 静摩擦前馈幅值 d (<= 0 关闭) */
+  float ff_ramp_speed;     /* 零速附近静摩擦前馈线性过渡阈值 (cnt/s, <= 0 退化为符号函数) */
+  float tar_filter_k;      /* 目标值一阶平滑系数 (0, 1] */
+  float v_filter_k;        /* 速度反馈一阶低通系数 (0, 1] */
 } wheel_ctrl_cfg_t;
 
-typedef struct _wheel_ctrl_state_t {
-  ctrl_base_t *vel_ctrl;
-  ctrl_base_t *pos_ctrl;
+struct _wheel_ctrl_t {
   wheel_ctrl_cfg_t cfg;
+  const wheel_ctrl_ops_t *ops;
+  pid_dev_t *vel_ctrl;
+  pid_dev_t *pos_ctrl;
   wheel_ctrl_mode_e mode;
 
   /* 目标设定值与内部平滑状态 */
@@ -65,6 +47,8 @@ typedef struct _wheel_ctrl_state_t {
   float target_deg_smooth;
   float prev_v_ref;
   bool ff_initialized;
+  float prev_target_cnt;
+  bool pos_ff_initialized;
 
   /* 运行观测状态 (只读，供遥测/调试读取) */
   float v_ref;
@@ -72,17 +56,17 @@ typedef struct _wheel_ctrl_state_t {
   float actual_cnt;
   float actual_deg;
   float angle_err;
+  float pos_ff_out;
   float ff_out;
   float power_out;
-} wheel_ctrl_state_t;
+};
 
 struct _wheel_base_t {
   const char *name;
-  const wheel_base_ops_t *ops;   /* 子类实现的底层硬件虚表 */
-  const wheel_ctrl_ops_t *ctrl;  /* 基类内置的闭环控制方法表 */
-  float power;                   /* [-1.0f, 1.0f] */
+  const wheel_base_ops_t *ops;  /* 子类实现的底层硬件虚表 */
+  float power;                  /* [-1.0f, 1.0f] */
   bool enabled;
-  wheel_ctrl_state_t ctrl_state; /* 基类内置的闭环运行状态 */
+  wheel_ctrl_t ctrl;            /* 基类内置的闭环控制子对象 */
 };
 
 struct _wheel_base_ops_t {
@@ -104,23 +88,23 @@ struct _wheel_base_ops_t {
 };
 
 struct _wheel_ctrl_ops_t {
-  void (*step)(wheel_base_t *this);
-  void (*reset)(wheel_base_t *this);
-  void (*set_mode)(wheel_base_t *this, wheel_ctrl_mode_e mode);
-  void (*set_target_speed)(wheel_base_t *this, float speed_cnts);
-  void (*set_target_speed_direct)(wheel_base_t *this, float speed_cnts);
-  void (*set_target_deg)(wheel_base_t *this, float deg);
-  void (*set_max_speed)(wheel_base_t *this, float max_speed_cnts);
-  void (*set_tar_filter_k)(wheel_base_t *this, float k);
-  void (*set_v_filter_k)(wheel_base_t *this, float k);
+  void (*step)(wheel_ctrl_t *this);
+  void (*reset)(wheel_ctrl_t *this);
+  void (*set_mode)(wheel_ctrl_t *this, wheel_ctrl_mode_e mode);
+  void (*set_target_speed)(wheel_ctrl_t *this, float speed_cnts);
+  void (*set_target_speed_direct)(wheel_ctrl_t *this, float speed_cnts);
+  void (*set_target_deg)(wheel_ctrl_t *this, float deg);
+  void (*set_max_speed)(wheel_ctrl_t *this, float max_speed_cnts);
+  void (*set_tar_filter_k)(wheel_ctrl_t *this, float k);
+  void (*set_v_filter_k)(wheel_ctrl_t *this, float k);
 };
 
 void Dev_Wheel_Base_Init(
   wheel_base_t *this,
   const char *name,
   const wheel_base_ops_t *ops,
-  ctrl_base_t *vel_ctrl,
-  ctrl_base_t *pos_ctrl,
+  pid_dev_t *vel_ctrl,
+  pid_dev_t *pos_ctrl,
   const wheel_ctrl_cfg_t *ctrl_cfg);
 
 #endif // WHEEL_BASE_H

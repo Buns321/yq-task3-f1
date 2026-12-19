@@ -86,15 +86,15 @@ static float _update_position(pid_dev_t *this, float target, float measure, floa
   /* 叠加前馈、总输出限幅、可选变化率限幅 */
   float out = _clampf(p_out + i_out + d_out + ff, cfg->out_min, cfg->out_max);
   if (cfg->du_max > 0.0f) {
-    out = _clampf(out, this->base.out - cfg->du_max, this->base.out + cfg->du_max);
+    out = _clampf(out, this->out - cfg->du_max, this->out + cfg->du_max);
   }
 
-  float delta_out = out - this->base.out;
+  float delta_out = out - this->out;
 
-  this->base.target = target;
-  this->base.measure = measure;
-  this->base.err = err;
-  this->base.out = out;
+  this->target = target;
+  this->measure = measure;
+  this->err = err;
+  this->out = out;
 
   this->prev_err = err;
   this->prev_measure = measure;
@@ -160,10 +160,10 @@ static float _update_incremental(pid_dev_t *this, float target, float measure, f
   /* 叠加前馈并做总输出限幅 */
   float out = _clampf(fb_out + ff, cfg->out_min, cfg->out_max);
 
-  this->base.target = target;
-  this->base.measure = measure;
-  this->base.err = err;
-  this->base.out = out;
+  this->target = target;
+  this->measure = measure;
+  this->err = err;
+  this->out = out;
 
   this->prev_err = err;
   this->prev_measure = measure;
@@ -177,13 +177,12 @@ static float _update_incremental(pid_dev_t *this, float target, float measure, f
   return out;
 }
 
-static float _update_ff(ctrl_base_t *this, float target, float measure, float ff) {
-  pid_dev_t *self = (pid_dev_t *)this;
-  const pid_cfg_t *cfg = &self->cfg;
+static float _update_ff(pid_dev_t *this, float target, float measure, float ff) {
+  const pid_cfg_t *cfg = &this->cfg;
   float dt = cfg->dt;
 
   if (dt <= 0.0f) {
-    return self->base.out;
+    return this->out;
   }
 
   /* 计算误差并处理误差死区 */
@@ -193,48 +192,43 @@ static float _update_ff(ctrl_base_t *this, float target, float measure, float ff
   }
 
   if (cfg->mode == PID_MODE_INCREMENTAL) {
-    return _update_incremental(self, target, measure, err, ff, dt);
+    return _update_incremental(this, target, measure, err, ff, dt);
   }
-  return _update_position(self, target, measure, err, ff, dt);
+  return _update_position(this, target, measure, err, ff, dt);
 }
 
-static float _update(ctrl_base_t *this, float target, float measure) {
+static float _update(pid_dev_t *this, float target, float measure) {
   return _update_ff(this, target, measure, 0.0f);
 }
 
-static void _reset(ctrl_base_t *this) {
-  pid_dev_t *self = (pid_dev_t *)this;
+static void _reset(pid_dev_t *this) {
+  this->target = 0.0f;
+  this->measure = 0.0f;
+  this->err = 0.0f;
+  this->out = 0.0f;
 
-  self->base.target = 0.0f;
-  self->base.measure = 0.0f;
-  self->base.err = 0.0f;
-  self->base.out = 0.0f;
-
-  self->prev_err = 0.0f;
-  self->prev_measure = 0.0f;
-  self->p_out = 0.0f;
-  self->i_out = 0.0f;
-  self->d_out = 0.0f;
-  self->ff_out = 0.0f;
-  self->fb_out = 0.0f;
-  self->delta_out = 0.0f;
-  self->initialized = false;
+  this->prev_err = 0.0f;
+  this->prev_measure = 0.0f;
+  this->p_out = 0.0f;
+  this->i_out = 0.0f;
+  this->d_out = 0.0f;
+  this->ff_out = 0.0f;
+  this->fb_out = 0.0f;
+  this->delta_out = 0.0f;
+  this->initialized = false;
 }
 
-static void _set_limits(ctrl_base_t *this, float out_min, float out_max) {
-  pid_dev_t *self = (pid_dev_t *)this;
-
-  self->cfg.out_min = out_min;
-  self->cfg.out_max = out_max;
-  self->base.out = _clampf(self->base.out, out_min, out_max);
+static void _set_limits(pid_dev_t *this, float out_min, float out_max) {
+  this->cfg.out_min = out_min;
+  this->cfg.out_max = out_max;
+  this->out = _clampf(this->out, out_min, out_max);
 }
 
-static void _set_dt(ctrl_base_t *this, float dt) {
+static void _set_dt(pid_dev_t *this, float dt) {
   if (dt <= 0.0f) {
     return;
   }
-  pid_dev_t *self = (pid_dev_t *)this;
-  self->cfg.dt = dt;
+  this->cfg.dt = dt;
 }
 
 static void _set_gains(pid_dev_t *this, float kp, float ki, float kd) {
@@ -249,15 +243,12 @@ static void _set_gains(pid_dev_t *this, float kp, float ki, float kd) {
   }
 }
 
-static const ctrl_base_ops_t _base_ops = {
+static const pid_dev_ops_t _pid_ops = {
   .update = _update,
   .update_ff = _update_ff,
   .reset = _reset,
   .set_limits = _set_limits,
   .set_dt = _set_dt,
-};
-
-static const pid_dev_ops_t _pid_ops = {
   .set_gains = _set_gains,
 };
 
@@ -266,10 +257,10 @@ HAL_StatusTypeDef Dev_PID_Init(pid_dev_t *this, const char *name, const pid_cfg_
     return HAL_ERROR;
   }
 
-  Dev_Ctrl_Base_Init(&this->base, name, &_base_ops);
+  this->name = name;
   this->cfg = *cfg;
   this->ops = &_pid_ops;
-  _reset(&this->base);
+  _reset(this);
 
   return HAL_OK;
 }

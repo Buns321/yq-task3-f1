@@ -3,7 +3,7 @@ import numpy as np
 
 # 直接粘贴 GDB `p cal.datas` 的输出（兼容新格式 t50/t632/t90/tau_2pt/td 与旧格式 tau）
 raw = """
-$1 = {{power = 1, wentai_speed = 9670, t50_ms = 60, t632_ms = 80, t90_ms = 185, tau_2pt_ms = 77.6668625, td_ms = 6.16543198}, {power = 0.200000003, wentai_speed = 1800, t50_ms = 80, t632_ms = 105, t90_ms = 215, tau_2pt_ms = 83.8802109, td_ms = 21.8586693}, {power = 0.800000012, wentai_speed = 7910, t50_ms = 55, t632_ms = 80, t90_ms = 205, tau_2pt_ms = 93.2002411, td_ms = -9.60148621}, {power = 0.5, wentai_speed = 4880, t50_ms = 90, t632_ms = 125, t90_ms = 275, tau_2pt_ms = 114.94696, td_ms = 10.3248367}, {power = 1, wentai_speed = 9760, t50_ms = 60, t632_ms = 90, t90_ms = 210, tau_2pt_ms = 93.2002411, td_ms = -4.60148621}}
+$1 = {{power = 1, wentai_speed = 9000, t50_ms = 50, t632_ms = 70, t90_ms = 160, tau_2pt_ms = 68.3468399, td_ms = 2.62557983}, {power = 0.200000003, wentai_speed = 1800, t50_ms = 70, t632_ms = 95, t90_ms = 200, tau_2pt_ms = 80.7735367, td_ms = 14.0120506}, {power = 0.800000012, wentai_speed = 7710, t50_ms = 50, t632_ms = 75, t90_ms = 180, tau_2pt_ms = 80.7735367, td_ms = -5.98794937}, {power = 0.5, wentai_speed = 4830, t50_ms = 70, t632_ms = 110, t90_ms = 245, tau_2pt_ms = 108.733612, td_ms = -5.36840057}, {power = 1, wentai_speed = 9010, t50_ms = 50, t632_ms = 70, t90_ms = 135, tau_2pt_ms = 52.8134689, td_ms = 13.3924942}}
 """
 
 

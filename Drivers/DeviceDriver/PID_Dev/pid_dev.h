@@ -2,9 +2,9 @@
 #define PID_DEV_H
 
 #include "dev_hal.h"
-#include "wheel_base.h"
 #include <stdbool.h>
 
+typedef struct _pid_dev_t pid_dev_t;
 typedef struct _pid_dev_ops_t pid_dev_ops_t;
 
 typedef enum _pid_mode_e {
@@ -32,10 +32,15 @@ typedef struct _pid_cfg_t {
   bool anti_windup;         /* true: 遇限削弱抗饱和(输出饱和时阻止同向累积) */
 } pid_cfg_t;
 
-typedef struct _pid_dev_t {
-  ctrl_base_t base;
+struct _pid_dev_t {
+  const char *name;
   pid_cfg_t cfg;
   const pid_dev_ops_t *ops;
+
+  float target;             /* 当前目标设定值 r[k] */
+  float measure;            /* 当前实际测量值 y[k] */
+  float err;                /* 当前控制误差 e[k] */
+  float out;                /* 限幅后的最终输出 u[k] */
 
   /* PID 专用运行状态 */
   float prev_err;           /* 上一步误差 e[k-1] */
@@ -49,11 +54,16 @@ typedef struct _pid_dev_t {
   float delta_out;          /* 本拍控制量增量 Δu[k] */
 
   bool initialized;         /* 首次更新标志, 防止第一拍微分冲击 */
-} pid_dev_t;
+};
 
-typedef struct _pid_dev_ops_t {
+struct _pid_dev_ops_t {
+  float (*update)(pid_dev_t *this, float target, float measure);
+  float (*update_ff)(pid_dev_t *this, float target, float measure, float ff);
+  void (*reset)(pid_dev_t *this);
+  void (*set_limits)(pid_dev_t *this, float out_min, float out_max);
+  void (*set_dt)(pid_dev_t *this, float dt);
   void (*set_gains)(pid_dev_t *this, float kp, float ki, float kd);
-} pid_dev_ops_t;
+};
 
 HAL_StatusTypeDef Dev_PID_Init(pid_dev_t *this, const char *name, const pid_cfg_t *cfg);
 

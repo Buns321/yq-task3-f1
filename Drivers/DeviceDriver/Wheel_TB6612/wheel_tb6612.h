@@ -19,8 +19,8 @@ typedef struct _wheel_tb6612_cfg_t {
   pwm_dev_t *hpwm;
   encoder_dev_t *henc;
   wheel_tb6612_pins_t pins;
-  ctrl_base_t *vel_ctrl;     /* 速度内环控制器 (可选，NULL 则仅开环) */
-  ctrl_base_t *pos_ctrl;     /* 位置外环控制器 (可选，NULL 则仅单速度环) */
+  pid_dev_t *vel_ctrl;       /* 速度内环控制器 (可选，NULL 则仅开环) */
+  pid_dev_t *pos_ctrl;       /* 位置外环控制器 (可选，NULL 则仅单速度环) */
   wheel_ctrl_cfg_t ctrl_cfg; /* 闭环配置 (vel_ctrl != NULL 时生效) */
 } wheel_tb6612_cfg_t;
 
