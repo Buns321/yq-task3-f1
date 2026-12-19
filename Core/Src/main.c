@@ -46,76 +46,80 @@
 
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
-
-/* USER CODE END PM */
-
-/* Private variables ---------------------------------------------------------*/
-
-/* USER CODE BEGIN PV */
-
 // 统一控制周期与电机模型常量
 /* 电机开环模型常量 */
 #define MOTOR_C_DUTY_PER_CNTS   1.0127e-4f  /* 黏滞/反电动势系数 C (duty/(cnt/s)) */
 #define MOTOR_D_DUTY            0.0220f     /* 库仑静摩擦死区 d (duty) */
 #define MOTOR_TAU_MS            90.6f       /* 开环一阶时间常数 tau (ms) */
 #define MOTOR_TD_MS             6.36f       /* 开环纯滞后 Td (ms) */
-#define MOTOR_M_DUTY_PER_CNTS2  (MOTOR_C_DUTY_PER_CNTS * MOTOR_TAU_MS * DEV_MS_TO_S)  /* 惯量系数 M (duty/(cnt/s^2)) */
+#define MOTOR_M_DUTY_PER_CNTS2  (MOTOR_C_DUTY_PER_CNTS * MOTOR_TAU_MS * DEV_MS_TO_S)
+                                            /* 惯量系数 M (duty/(cnt/s^2)) */
 
-#define CTRL_PERIOD_MS  5u
+/* 硬件固有规格常量 */
+#define ENCODER_CNT_PER_REV     1560.0f     /* 编码器每转计数 (cnt/rev) */
+#define MOTOR_DX_MIN_CNT        1.0f        /* 编码器最小位置分辨单位 (cnt) */
+#define MOTOR_U_MAX_DUTY        1.0f        /* 执行器最大输出幅值 (duty, 归一化) */
+#define MOTOR_V_MAX_CNTS        4000.0f     /* 最大允许转速 (cnt/s) */
+
+#define CTRL_PERIOD_MS  5u                  /* 控制/采样/编码器测速共用周期 (ms) */
 
 #define CAL_STEPS       5u
-#define CAL_STEP_TICKS  500u  // 每段 2.5s (500 * 5ms)
+#define CAL_STEP_TICKS  500u                /* 每段 2.5s (500 * 5ms) */
+/* USER CODE END PM */
 
+/* Private variables ---------------------------------------------------------*/
+
+/* USER CODE BEGIN PV */
 typedef struct _pid_design_t {
   struct _pid_design_fixed_t {
     /* 电机开环辨识参数 */
-    float c_duty_per_cnts; /* 黏滞阻尼/反电动势系数 C (duty/(cnt/s)) */
-    float d_duty;          /* 库仑静摩擦死区幅值 d (duty) */
-    float tau_ms;          /* 开环一阶时间常数 tau (ms) */
-    float td_ms;           /* 开环纯滞后时间 Td (ms) */
+    float c_duty_per_cnts;    /* 黏滞阻尼/反电动势系数 C (duty/(cnt/s)) */
+    float d_duty;             /* 库仑静摩擦死区幅值 d (duty) */
+    float tau_ms;             /* 开环一阶时间常数 tau (ms) */
+    float td_ms;              /* 开环纯滞后时间 Td (ms) */
     /* 硬件固有规格 */
-    float ts_ms;           /* 控制/采样周期 Ts (ms) */
-    float dx_min_cnt;      /* 编码器最小分辨单位 (cnt) */
-    float u_max_duty;      /* 执行器最大输出幅值 (duty, 归一化占空比) */
-    float v_max_cnts;      /* 位置环最大允许转速 (cnt/s) */
-  } fixed;                 /* 固有电机模型与硬件参数 */
+    float ts_ms;              /* 控制/采样周期 Ts (ms) */
+    float dx_min_cnt;         /* 编码器最小分辨单位 (cnt) */
+    float u_max_duty;         /* 执行器最大输出幅值 (duty, 归一化占空比) */
+    float v_max_cnts;         /* 位置环最大允许转速 (cnt/s) */
+  } fixed;                    /* 固有电机模型与硬件参数 */
 
   struct _pid_design_spec_t {
-    float alpha_v_per_s;   /* 主自由度：速度环期望衰减速率/带宽 (s^-1) */
-    float zeta;            /* 速度环期望阻尼比 (无量纲, 标准 PI 默认 1.2) */
-    float t_v_ms;          /* 内环等效滞后 (ms, <= 0 按 02 篇公式自动计算) */
-    float dphi_max_deg;    /* 速度滤波在 alpha_v_per_s 处允许最大相位滞后 (deg) */
-    float du_allow_duty;   /* 单脉冲允许控制输出抖动上限 (duty) */
-    float t_smooth_ms;     /* 双环位置目标平滑时间 (ms, <= 0 关闭即 kr = 1.0) */
-    bool zero_cancel;      /* 单速度环是否启用零点对消 kr */
-  } spec;                  /* 可调工程性能指标 */
+    float alpha_v_per_s;      /* 主自由度：速度环期望衰减速率/带宽 (s^-1) */
+    float zeta;               /* 速度环期望阻尼比 (无量纲, 标准 PI 默认 1.2) */
+    float t_v_ms;             /* 内环等效滞后 (ms, <= 0 按 02 篇公式自动计算) */
+    float dphi_max_deg;       /* 速度滤波在 alpha_v_per_s 处允许最大相位滞后 (deg) */
+    float du_allow_duty;      /* 单脉冲允许控制输出抖动上限 (duty) */
+    float t_smooth_ms;        /* 双环位置目标平滑时间 (ms, <= 0 关闭即 kr = 1.0) */
+    bool zero_cancel;         /* 单速度环是否启用零点对消 kr */
+  } spec;                     /* 可调工程性能指标 */
 } pid_design_t;
 
 typedef enum _ref_mode_e {
-  REF_MODE_MANUAL = 0,  // 手动滑块 / 阶跃直控 (target_deg)
-  REF_MODE_RAMP,        // 往返斜坡跟随 (恒速跟随误差测试)
-  REF_MODE_SINE,        // 正弦波跟随 (动态滞后与过零测试)
+  REF_MODE_MANUAL = 0,        /* 手动滑块 / 阶跃直控 (target_deg) */
+  REF_MODE_RAMP,              /* 往返斜坡跟随 (恒速跟随误差测试) */
+  REF_MODE_SINE,              /* 正弦波跟随 (动态滞后与过零测试) */
 } ref_mode_e;
 
 typedef struct _ref_gen_t {
   ref_mode_e mode;
-  float center_deg;     // 波形中心角 (切入时对齐当前实际角度)
-  float amp_deg;        // 幅值 (deg, ±amp_deg)
-  float freq_hz;        // 正弦频率 (Hz)
-  float ramp_dps;       // 斜坡速率 (deg/s)
-  float phase_rad;      // 正弦相位 [0, 2*pi)
-  float ramp_offset_deg;    // 斜坡当前相对偏移 [-amp_deg, +amp_deg]
-  float ramp_dir;       // 斜坡方向 (+1.0f / -1.0f)
+  float center_deg;           /* 波形中心角 (切入时对齐当前实际角度) */
+  float amp_deg;              /* 幅值 (deg, ±amp_deg) */
+  float freq_hz;              /* 正弦频率 (Hz) */
+  float ramp_dps;             /* 斜坡速率 (deg/s) */
+  float phase_rad;            /* 正弦相位 [0, 2*pi) */
+  float ramp_offset_deg;      /* 斜坡当前相对偏移 [-amp_deg, +amp_deg] */
+  float ramp_dir;             /* 斜坡方向 (+1.0f / -1.0f) */
 } ref_gen_t;
 
 typedef struct _vel_ref_gen_t {
   ref_mode_e mode;
-  float amp_v_cnts;          // 幅值 (cnt/s, ±amp_v_cnts)
-  float freq_hz;        // 正弦频率 (Hz)
-  float ramp_acc_cnts_per_s2;       // 斜坡加速度 (cnt/s^2)
-  float phase_rad;      // 正弦相位 [0, 2*pi)
-  float ramp_v_cnts;         // 斜坡当前目标速度 [-amp_v_cnts, +amp_v_cnts]
-  float ramp_dir;       // 斜坡方向 (+1.0f / -1.0f)
+  float amp_v_cnts;           /* 幅值 (cnt/s, ±amp_v_cnts) */
+  float freq_hz;              /* 正弦频率 (Hz) */
+  float ramp_acc_cnts_per_s2; /* 斜坡加速度 (cnt/s^2) */
+  float phase_rad;            /* 正弦相位 [0, 2*pi) */
+  float ramp_v_cnts;          /* 斜坡当前目标速度 [-amp_v_cnts, +amp_v_cnts] */
+  float ramp_dir;             /* 斜坡方向 (+1.0f / -1.0f) */
 } vel_ref_gen_t;
 
 typedef struct _wheel_unit_t {
@@ -125,7 +129,7 @@ typedef struct _wheel_unit_t {
   pid_dev_t pid_x;
   wheel_tb6612_t dev;
 
-  bool use_dual_loop;   // PA1: H -> 双环, L -> 单速度环
+  bool use_dual_loop; // PA1: H -> 双环, L -> 单速度环
   float target_v_cnts;
   float target_deg;
   pid_design_t design;
@@ -139,13 +143,13 @@ typedef struct _comm_unit_t {
 } comm_unit_t;
 
 typedef struct _cal_data_t {
-  float duty;           // 该标定段施加的带符号占空比 [-1, 1]
-  int32_t steady_speed; // 稳态速度 (cnt/s)
-  int32_t t50_ms;       // 首次到达 50% 变化量的时刻 (ms)
-  int32_t t632_ms;      // 首次到达 63.2% 变化量的时刻 (ms, 单点法 tau)
-  int32_t t90_ms;       // 首次到达 90% 变化量的时刻 (ms)
-  float tau_2pt_ms;     // 两点法时间常数 (t90 - t50) / ln(5) (ms)
-  float td_ms;          // 两点法纯滞后 t50 - ln(2) * tau_2pt (ms)
+  float duty;                 /* 该标定段施加的带符号占空比 [-1, 1] */
+  int32_t steady_speed;       /* 稳态速度 (cnt/s) */
+  int32_t t50_ms;             /* 首次到达 50% 变化量的时刻 (ms) */
+  int32_t t632_ms;            /* 首次到达 63.2% 变化量的时刻 (ms, 单点法 tau) */
+  int32_t t90_ms;             /* 首次到达 90% 变化量的时刻 (ms) */
+  float tau_2pt_ms;           /* 两点法时间常数 (t90 - t50) / ln(5) (ms) */
+  float td_ms;                /* 两点法纯滞后 t50 - ln(2) * tau_2pt (ms) */
 } cal_data_t;
 
 typedef struct _cal_ctx_t {
@@ -164,9 +168,9 @@ static const pid_design_t default_pid_design = {
     .tau_ms          = MOTOR_TAU_MS,
     .td_ms           = MOTOR_TD_MS,
     .ts_ms           = (float)CTRL_PERIOD_MS,
-    .dx_min_cnt      = 1.0f,
-    .u_max_duty      = 1.0f,
-    .v_max_cnts      = 4000.0f,
+    .dx_min_cnt      = MOTOR_DX_MIN_CNT,
+    .u_max_duty      = MOTOR_U_MAX_DUTY,
+    .v_max_cnts      = MOTOR_V_MAX_CNTS,
   },
   .spec = {
     .alpha_v_per_s = 20.0f,
@@ -184,7 +188,6 @@ static comm_unit_t comm = {0};
 static cal_ctx_t cal = {0};
 
 static volatile bool pid_ctrl_flag = false;
-
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -195,7 +198,7 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static void update_pid_design() {
+static void update_pid_design(void) {
   static bool inited = false;
   static pid_design_t last_design;
   static wheel_ctrl_mode_e last_mode;
@@ -299,8 +302,8 @@ static void init_devs(void) {
     .ki               = 3.67e-3f,
     .kd               = 0.0f,
     .dt_ms             = (float)CTRL_PERIOD_MS,
-    .out_min          = -1.0f,
-    .out_max          =  1.0f,
+    .out_min          = -MOTOR_U_MAX_DUTY,
+    .out_max          =  MOTOR_U_MAX_DUTY,
     .i_sep_threshold  = 0.0f,
     .d_filter_beta    = 0.0f,
     .d_on_measurement = false,
@@ -311,8 +314,8 @@ static void init_devs(void) {
     .mode        = PID_MODE_POSITION,
     .kp          = 15.625f,
     .dt_ms       = (float)CTRL_PERIOD_MS,
-    .out_min     = -4000.0f,
-    .out_max     =  4000.0f,
+    .out_min     = -MOTOR_V_MAX_CNTS,
+    .out_max     =  MOTOR_V_MAX_CNTS,
     .deadband    = 1.0f,
     .anti_windup = true,
   };
@@ -326,7 +329,7 @@ static void init_devs(void) {
     .htim             = &htim1,
     .channel          = TIM_CHANNEL_ALL,
     .sample_period_ms = CTRL_PERIOD_MS,
-    .cnt_per_rev      = 1560.0f,
+    .cnt_per_rev      = ENCODER_CNT_PER_REV,
   };
 
   static const wheel_tb6612_cfg_t wel_cfg = {
@@ -348,7 +351,7 @@ static void init_devs(void) {
       .acc_ff_duty_per_cnts2         = MOTOR_M_DUTY_PER_CNTS2,
       .acc_ff_limit_duty     = 0.18f,
       .pos_vff_k        = 1.0f,
-      .pos_vff_limit_cnts    = 4000.0f,
+      .pos_vff_limit_cnts    = MOTOR_V_MAX_CNTS,
       .pos_vff_filter_k = 0.35f,
       .deadzone_ff_duty      = MOTOR_D_DUTY,
       .ff_ramp_speed_cnts    = 200.0f,
@@ -370,7 +373,7 @@ static void init_devs(void) {
     cal.datas[i].duty = cal_duties[i];
   }
 
-  wel.target_v_cnts = 4000.0f;
+  wel.target_v_cnts = MOTOR_V_MAX_CNTS;
   wel.design = default_pid_design;
   wel.ref = (ref_gen_t){
     .mode     = REF_MODE_MANUAL,
@@ -397,6 +400,97 @@ static void init_devs(void) {
   Dev_JustFloat_Comm_Init(&comm.jf, "vofa", &jf_cfg);
 
   HAL_TIM_Base_Start_IT(&htim4);
+}
+
+static void select_mode(void) {
+  // Mode Select
+  cal.is_enabled = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0) == GPIO_PIN_SET);
+  wel.use_dual_loop = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_1) == GPIO_PIN_SET);
+  if (cal.is_enabled) {
+    wel.dev.base.ops->set_duty_signed(&wel.dev.base, cal.datas[0].duty);
+  } else {
+    if (wel.use_dual_loop) {
+      wel.dev.base.ctrl.ops->set_mode(&wel.dev.base.ctrl, WHEEL_CTRL_MODE_POSITION);
+      wel.dev.base.ctrl.ops->set_max_speed_cnts(&wel.dev.base.ctrl, wel.target_v_cnts);
+      wel.dev.base.ctrl.ops->set_target_deg(&wel.dev.base.ctrl, wel.target_deg);
+    } else {
+      wel.dev.base.ctrl.ops->set_mode(&wel.dev.base.ctrl, WHEEL_CTRL_MODE_SPEED);
+      wel.dev.base.ctrl.ops->set_target_speed_cnts(&wel.dev.base.ctrl, wel.target_v_cnts);
+    }
+  }
+}
+
+static void calibration_step(void) {
+  // 1. 采样编码器并把当前速度同步发给 VOFA+
+  wel.dev.base.ops->update(&wel.dev.base);
+  int32_t speed_cnts = wel.dev.base.ops->get_speed_cnts(&wel.dev.base);
+  float cur_duty = (cal.cnt < CAL_STEPS) ? cal.datas[cal.cnt].duty : 0.0f;
+  float wave[2] = {cur_duty * 1000.0f, (float)speed_cnts};
+  comm.jf.ops->send(&comm.jf, wave, 2);
+
+  if (cal.cnt >= CAL_STEPS) {
+    wel.dev.base.ops->set_duty_signed(&wel.dev.base, 0.0f);
+    return;
+  }
+
+  // 2. 把这一段每 5ms 的速度存进 speed_log_cnts，供段末回算
+  cal.speed_log_cnts[cal.tick_cnt] = speed_cnts;
+  cal.tick_cnt++;
+
+  if (cal.tick_cnt >= CAL_STEP_TICKS) {
+    // 3. 计算 steady_speed (v_inf)：取本段最后 20 个点(最后 100ms)求平均
+    int64_t sum_cnts = 0;
+    for (uint32_t i = CAL_STEP_TICKS - 20u; i < CAL_STEP_TICKS; i++) {
+      sum_cnts += cal.speed_log_cnts[i];
+    }
+    int32_t v_ss_cnts = (int32_t)(sum_cnts / 20);
+    cal.datas[cal.cnt].steady_speed = v_ss_cnts;
+
+    // 4. 回扫 speed_log_cnts，求 t50 / t632 / t90 (ms) 及两点法 tau / td
+    float dv_cnts = (float)(v_ss_cnts - cal.step_v0_cnts);
+    float target_50_cnts  = (float)cal.step_v0_cnts + 0.500f * dv_cnts;
+    float target_632_cnts = (float)cal.step_v0_cnts + 0.632f * dv_cnts;
+    float target_90_cnts  = (float)cal.step_v0_cnts + 0.900f * dv_cnts;
+    int32_t t50_ms = -1;
+    int32_t t632_ms = -1;
+    int32_t t90_ms = -1;
+    for (uint32_t i = 0; i < CAL_STEP_TICKS; i++) {
+      float v_cnts = (float)cal.speed_log_cnts[i];
+      int32_t t_ms = (int32_t)((i + 1u) * wel.enc.cfg.sample_period_ms);
+      if (t50_ms < 0 && ((dv_cnts >= 0.0f && v_cnts >= target_50_cnts) || (dv_cnts < 0.0f && v_cnts <= target_50_cnts))) {
+        t50_ms = t_ms;
+      }
+      if (t632_ms < 0 && ((dv_cnts >= 0.0f && v_cnts >= target_632_cnts) || (dv_cnts < 0.0f && v_cnts <= target_632_cnts))) {
+        t632_ms = t_ms;
+      }
+      if (t90_ms < 0 && ((dv_cnts >= 0.0f && v_cnts >= target_90_cnts) || (dv_cnts < 0.0f && v_cnts <= target_90_cnts))) {
+        t90_ms = t_ms;
+        break;
+      }
+    }
+    cal.datas[cal.cnt].t50_ms = t50_ms;
+    cal.datas[cal.cnt].t632_ms = t632_ms;
+    cal.datas[cal.cnt].t90_ms = t90_ms;
+    if (t50_ms > 0 && t90_ms > t50_ms) {
+      // tau = (t90 - t50) / ln(5), td = t50 - ln(2) * tau
+      float tau_2pt = (float)(t90_ms - t50_ms) / 1.6094379f;
+      cal.datas[cal.cnt].tau_2pt_ms = tau_2pt;
+      cal.datas[cal.cnt].td_ms = (float)t50_ms - 0.6931472f * tau_2pt;
+    } else {
+      cal.datas[cal.cnt].tau_2pt_ms = -1.0f;
+      cal.datas[cal.cnt].td_ms = 0.0f;
+    }
+
+    // 5. 保存当前稳态速度作为下一段的初速度 step_v0_cnts，并切换下一段占空比
+    cal.step_v0_cnts = v_ss_cnts;
+    cal.tick_cnt = 0;
+    cal.cnt++;
+    if (cal.cnt < CAL_STEPS) {
+      wel.dev.base.ops->set_duty_signed(&wel.dev.base, cal.datas[cal.cnt].duty);
+    } else {
+      wel.dev.base.ops->set_duty_signed(&wel.dev.base, 0.0f);
+    }
+  }
 }
 
 static void pos_ref_gen_set_mode(ref_mode_e mode) {
@@ -764,22 +858,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
 
   init_devs();
-
-  // Mode Select
-  cal.is_enabled = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0) == GPIO_PIN_SET);
-  wel.use_dual_loop = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_1) == GPIO_PIN_SET);
-  if (cal.is_enabled) {
-    wel.dev.base.ops->set_duty_signed(&wel.dev.base, cal.datas[0].duty);
-  } else {
-    if (wel.use_dual_loop) {
-      wel.dev.base.ctrl.ops->set_mode(&wel.dev.base.ctrl, WHEEL_CTRL_MODE_POSITION);
-      wel.dev.base.ctrl.ops->set_max_speed_cnts(&wel.dev.base.ctrl, wel.target_v_cnts);
-      wel.dev.base.ctrl.ops->set_target_deg(&wel.dev.base.ctrl, wel.target_deg);
-    } else {
-      wel.dev.base.ctrl.ops->set_mode(&wel.dev.base.ctrl, WHEEL_CTRL_MODE_SPEED);
-      wel.dev.base.ctrl.ops->set_target_speed_cnts(&wel.dev.base.ctrl, wel.target_v_cnts);
-    }
-  }
+  select_mode();
 
   /* USER CODE END 2 */
 
@@ -790,76 +869,7 @@ int main(void)
     if (pid_ctrl_flag) {
       pid_ctrl_flag = false;
       if (cal.is_enabled) {
-        // 1. 采样编码器并把当前速度同步发给 VOFA+
-        wel.dev.base.ops->update(&wel.dev.base);
-        int32_t speed_cnts = wel.dev.base.ops->get_speed_cnts(&wel.dev.base);
-        float cur_duty = (cal.cnt < CAL_STEPS) ? cal.datas[cal.cnt].duty : 0.0f;
-        float wave[2] = {cur_duty * 1000.0f, (float)speed_cnts};
-        comm.jf.ops->send(&comm.jf, wave, 2);
-
-        if (cal.cnt >= CAL_STEPS) {
-          wel.dev.base.ops->set_duty_signed(&wel.dev.base, 0.0f);
-          continue;
-        }
-
-        // 2. 把这一段每 5ms 的速度存进 speed_log_cnts，供段末回算
-        cal.speed_log_cnts[cal.tick_cnt] = speed_cnts;
-        cal.tick_cnt++;
-
-        if (cal.tick_cnt >= CAL_STEP_TICKS) {
-          // 3. 计算 steady_speed (v_inf)：取本段最后 20 个点(最后 100ms)求平均
-          int64_t sum_cnts = 0;
-          for (uint32_t i = CAL_STEP_TICKS - 20u; i < CAL_STEP_TICKS; i++) {
-            sum_cnts += cal.speed_log_cnts[i];
-          }
-          int32_t v_ss_cnts = (int32_t)(sum_cnts / 20);
-          cal.datas[cal.cnt].steady_speed = v_ss_cnts;
-
-          // 4. 回扫 speed_log_cnts，求 t50 / t632 / t90 (ms) 及两点法 tau / td
-          float dv_cnts = (float)(v_ss_cnts - cal.step_v0_cnts);
-          float target_50_cnts  = (float)cal.step_v0_cnts + 0.500f * dv_cnts;
-          float target_632_cnts = (float)cal.step_v0_cnts + 0.632f * dv_cnts;
-          float target_90_cnts  = (float)cal.step_v0_cnts + 0.900f * dv_cnts;
-          int32_t t50_ms = -1;
-          int32_t t632_ms = -1;
-          int32_t t90_ms = -1;
-          for (uint32_t i = 0; i < CAL_STEP_TICKS; i++) {
-            float v_cnts = (float)cal.speed_log_cnts[i];
-            int32_t t_ms = (int32_t)((i + 1u) * wel.enc.cfg.sample_period_ms);
-            if (t50_ms < 0 && ((dv_cnts >= 0.0f && v_cnts >= target_50_cnts) || (dv_cnts < 0.0f && v_cnts <= target_50_cnts))) {
-              t50_ms = t_ms;
-            }
-            if (t632_ms < 0 && ((dv_cnts >= 0.0f && v_cnts >= target_632_cnts) || (dv_cnts < 0.0f && v_cnts <= target_632_cnts))) {
-              t632_ms = t_ms;
-            }
-            if (t90_ms < 0 && ((dv_cnts >= 0.0f && v_cnts >= target_90_cnts) || (dv_cnts < 0.0f && v_cnts <= target_90_cnts))) {
-              t90_ms = t_ms;
-              break;
-            }
-          }
-          cal.datas[cal.cnt].t50_ms = t50_ms;
-          cal.datas[cal.cnt].t632_ms = t632_ms;
-          cal.datas[cal.cnt].t90_ms = t90_ms;
-          if (t50_ms > 0 && t90_ms > t50_ms) {
-            // tau = (t90 - t50) / ln(5), td = t50 - ln(2) * tau
-            float tau_2pt = (float)(t90_ms - t50_ms) / 1.6094379f;
-            cal.datas[cal.cnt].tau_2pt_ms = tau_2pt;
-            cal.datas[cal.cnt].td_ms = (float)t50_ms - 0.6931472f * tau_2pt;
-          } else {
-            cal.datas[cal.cnt].tau_2pt_ms = -1.0f;
-            cal.datas[cal.cnt].td_ms = 0.0f;
-          }
-
-          // 5. 保存当前稳态速度作为下一段的初速度 step_v0_cnts，并切换下一段占空比
-          cal.step_v0_cnts = v_ss_cnts;
-          cal.tick_cnt = 0;
-          cal.cnt++;
-          if (cal.cnt < CAL_STEPS) {
-            wel.dev.base.ops->set_duty_signed(&wel.dev.base, cal.datas[cal.cnt].duty);
-          } else {
-            wel.dev.base.ops->set_duty_signed(&wel.dev.base, 0.0f);
-          }
-        }
+        calibration_step();
       } else {
         poll_rtt_cmd();
         update_pid_design();
