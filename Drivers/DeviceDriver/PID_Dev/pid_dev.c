@@ -14,7 +14,7 @@ static inline float _clampf(float x, float min_val, float max_val) {
   return x;
 }
 
-static float _calc_d_term(const pid_dev_t *this, float err, float measure, float dt) {
+static float _calc_d_term(const pid_dev_t *this, float err, float measure, float dt_s) {
   const pid_cfg_t *cfg = &this->cfg;
   if (cfg->kd == 0.0f) {
     return 0.0f;
@@ -22,9 +22,9 @@ static float _calc_d_term(const pid_dev_t *this, float err, float measure, float
 
   float d_raw;
   if (cfg->d_on_measurement) {
-    d_raw = -cfg->kd * (measure - this->prev_measure) / dt;
+    d_raw = -cfg->kd * (measure - this->prev_measure) / dt_s;
   } else {
-    d_raw = cfg->kd * (err - this->prev_err) / dt;
+    d_raw = cfg->kd * (err - this->prev_err) / dt_s;
   }
 
   if (cfg->d_filter_beta > 0.0f && cfg->d_filter_beta < 1.0f) {
@@ -33,7 +33,7 @@ static float _calc_d_term(const pid_dev_t *this, float err, float measure, float
   return d_raw;
 }
 
-static float _update_position(pid_dev_t *this, float target, float measure, float err, float ff, float dt) {
+static float _update_position(pid_dev_t *this, float target, float measure, float err, float ff, float dt_s) {
   const pid_cfg_t *cfg = &this->cfg;
 
   /* 首次更新对齐历史值, 避免第一拍产生微分冲击 */
@@ -47,7 +47,7 @@ static float _update_position(pid_dev_t *this, float target, float measure, floa
   float p_out = cfg->kp * err;
 
   /* 微分项 D (支持微分先行 + 不完全微分低通滤波) */
-  float d_out = _calc_d_term(this, err, measure, dt);
+  float d_out = _calc_d_term(this, err, measure, dt_s);
 
   /* 积分项 I (梯形积分 + 积分分离 + 遇限削弱抗饱和 + 积分限幅) */
   float i_out = this->i_out;
@@ -58,7 +58,7 @@ static float _update_position(pid_dev_t *this, float target, float measure, floa
     }
 
     if (allow_integrate) {
-      float delta_i = cfg->ki * 0.5f * (err + this->prev_err) * dt;
+      float delta_i = cfg->ki * 0.5f * (err + this->prev_err) * dt_s;
       float i_candidate = i_out + delta_i;
       if (cfg->i_limit > 0.0f) {
         i_candidate = _clampf(i_candidate, -cfg->i_limit, cfg->i_limit);
@@ -108,7 +108,7 @@ static float _update_position(pid_dev_t *this, float target, float measure, floa
   return out;
 }
 
-static float _update_incremental(pid_dev_t *this, float target, float measure, float err, float ff, float dt) {
+static float _update_incremental(pid_dev_t *this, float target, float measure, float err, float ff, float dt_s) {
   const pid_cfg_t *cfg = &this->cfg;
   bool first_tick = !this->initialized;
 
@@ -129,12 +129,12 @@ static float _update_incremental(pid_dev_t *this, float target, float measure, f
       allow_integrate = false;
     }
     if (allow_integrate) {
-      di = cfg->ki * 0.5f * (err + this->prev_err) * dt;
+      di = cfg->ki * 0.5f * (err + this->prev_err) * dt_s;
     }
   }
 
   /* 微分增量 ΔD[k] = D[k] - D[k-1] (兼容微分先行与不完全微分低通滤波) */
-  float d_new = _calc_d_term(this, err, measure, dt);
+  float d_new = _calc_d_term(this, err, measure, dt_s);
   float dd = d_new - this->d_out;
 
   /* 合成控制增量并做可选单拍变化率限幅 */
@@ -179,11 +179,13 @@ static float _update_incremental(pid_dev_t *this, float target, float measure, f
 
 static float _update_ff(pid_dev_t *this, float target, float measure, float ff) {
   const pid_cfg_t *cfg = &this->cfg;
-  float dt = cfg->dt;
+  float dt_ms = cfg->dt_ms;
 
-  if (dt <= 0.0f) {
+  if (dt_ms <= 0.0f) {
     return this->out;
   }
+
+  float dt_s = dt_ms * DEV_MS_TO_S;
 
   /* 计算误差并处理误差死区 */
   float err = target - measure;
@@ -192,9 +194,9 @@ static float _update_ff(pid_dev_t *this, float target, float measure, float ff) 
   }
 
   if (cfg->mode == PID_MODE_INCREMENTAL) {
-    return _update_incremental(this, target, measure, err, ff, dt);
+    return _update_incremental(this, target, measure, err, ff, dt_s);
   }
-  return _update_position(this, target, measure, err, ff, dt);
+  return _update_position(this, target, measure, err, ff, dt_s);
 }
 
 static float _update(pid_dev_t *this, float target, float measure) {
@@ -224,11 +226,11 @@ static void _set_limits(pid_dev_t *this, float out_min, float out_max) {
   this->out = _clampf(this->out, out_min, out_max);
 }
 
-static void _set_dt(pid_dev_t *this, float dt) {
-  if (dt <= 0.0f) {
+static void _set_dt_ms(pid_dev_t *this, float dt_ms) {
+  if (dt_ms <= 0.0f) {
     return;
   }
-  this->cfg.dt = dt;
+  this->cfg.dt_ms = dt_ms;
 }
 
 static void _set_gains(pid_dev_t *this, float kp, float ki, float kd) {
@@ -248,12 +250,12 @@ static const pid_dev_ops_t _pid_ops = {
   .update_ff = _update_ff,
   .reset = _reset,
   .set_limits = _set_limits,
-  .set_dt = _set_dt,
+  .set_dt_ms = _set_dt_ms,
   .set_gains = _set_gains,
 };
 
 HAL_StatusTypeDef Dev_PID_Init(pid_dev_t *this, const char *name, const pid_cfg_t *cfg) {
-  if (this == NULL || cfg == NULL || cfg->dt <= 0.0f) {
+  if (this == NULL || cfg == NULL || cfg->dt_ms <= 0.0f) {
     return HAL_ERROR;
   }
 

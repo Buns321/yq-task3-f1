@@ -54,11 +54,12 @@
 /* USER CODE BEGIN PV */
 
 // 统一控制周期与电机模型常量
-#define MOTOR_C         1.0127e-4f
-#define MOTOR_D         0.0220f
-#define MOTOR_TAU       0.0906f
-#define MOTOR_TD        0.00636f
-#define MOTOR_M         (MOTOR_C * MOTOR_TAU)
+/* 电机开环模型常量 (时间统一 ms, 参与公式时用 DEV_MS_TO_S 换算) */
+#define MOTOR_C_DUTY_PER_CNTS   1.0127e-4f  /* 黏滞/反电动势系数 C (duty/(cnt/s)) */
+#define MOTOR_D_DUTY            0.0220f     /* 库仑静摩擦死区 d (duty) */
+#define MOTOR_TAU_MS            90.6f       /* 开环一阶时间常数 tau (ms) */
+#define MOTOR_TD_MS             6.36f       /* 开环纯滞后 Td (ms) */
+#define MOTOR_M_DUTY_PER_CNTS2  (MOTOR_C_DUTY_PER_CNTS * MOTOR_TAU_MS * DEV_MS_TO_S)  /* 惯量系数 M (duty/(cnt/s^2)) */
 
 #define CTRL_PERIOD_MS  5u
 
@@ -68,26 +69,26 @@
 typedef struct _pid_design_t {
   struct _pid_design_fixed_t {
     /* 电机开环辨识参数 */
-    float c;            /* 黏滞阻尼/反电动势系数 C (duty/(cnt/s)) */
-    float d;            /* 库仑静摩擦死区幅值 d (duty) */
-    float tau;          /* 开环一阶时间常数 tau (s) */
-    float td;           /* 开环纯滞后时间 Td (s) */
+    float c_duty_per_cnts; /* 黏滞阻尼/反电动势系数 C (duty/(cnt/s)) */
+    float d_duty;          /* 库仑静摩擦死区幅值 d (duty) */
+    float tau_ms;          /* 开环一阶时间常数 tau (ms) */
+    float td_ms;           /* 开环纯滞后时间 Td (ms) */
     /* 硬件固有规格 */
-    float ts;           /* 控制/采样周期 Ts (s) */
-    float dx_min;       /* 编码器最小分辨单位 (cnt) */
-    float u_max;        /* 执行器最大输出幅值 (duty, 归一化占空比) */
-    float v_max;        /* 位置环最大允许转速 (cnt/s) */
-  } fixed;              /* 固有电机模型与硬件参数 */
+    float ts_ms;           /* 控制/采样周期 Ts (ms) */
+    float dx_min_cnt;      /* 编码器最小分辨单位 (cnt) */
+    float u_max_duty;      /* 执行器最大输出幅值 (duty, 归一化占空比) */
+    float v_max_cnts;      /* 位置环最大允许转速 (cnt/s) */
+  } fixed;                 /* 固有电机模型与硬件参数 */
 
   struct _pid_design_spec_t {
-    float alpha_v;      /* 主自由度：速度环期望衰减速率/带宽 (s^-1) */
-    float zeta;         /* 速度环期望阻尼比 (无量纲, 标准 PI 默认 1.2) */
-    float t_v;          /* 内环等效滞后 (s, <= 0 按 02 篇公式自动计算) */
-    float dphi_max_deg; /* 速度滤波在 alpha_v 处允许最大相位滞后 (deg) */
-    float du_allow;     /* 单脉冲允许控制输出抖动上限 (duty) */
-    float t_smooth;     /* 双环位置目标平滑时间 (s, <= 0 关闭即 kr = 1.0) */
-    bool zero_cancel;   /* 单速度环是否启用零点对消 kr */
-  } spec;               /* 可调工程性能指标 */
+    float alpha_v_per_s;   /* 主自由度：速度环期望衰减速率/带宽 (s^-1) */
+    float zeta;            /* 速度环期望阻尼比 (无量纲, 标准 PI 默认 1.2) */
+    float t_v_ms;          /* 内环等效滞后 (ms, <= 0 按 02 篇公式自动计算) */
+    float dphi_max_deg;    /* 速度滤波在 alpha_v_per_s 处允许最大相位滞后 (deg) */
+    float du_allow_duty;   /* 单脉冲允许控制输出抖动上限 (duty) */
+    float t_smooth_ms;     /* 双环位置目标平滑时间 (ms, <= 0 关闭即 kr = 1.0) */
+    bool zero_cancel;      /* 单速度环是否启用零点对消 kr */
+  } spec;                  /* 可调工程性能指标 */
 } pid_design_t;
 
 typedef enum _ref_mode_e {
@@ -103,17 +104,17 @@ typedef struct _ref_gen_t {
   float freq_hz;        // 正弦频率 (Hz)
   float ramp_dps;       // 斜坡速率 (deg/s)
   float phase_rad;      // 正弦相位 [0, 2*pi)
-  float ramp_offset;    // 斜坡当前相对偏移 [-amp_deg, +amp_deg]
+  float ramp_offset_deg;    // 斜坡当前相对偏移 [-amp_deg, +amp_deg]
   float ramp_dir;       // 斜坡方向 (+1.0f / -1.0f)
 } ref_gen_t;
 
 typedef struct _vel_ref_gen_t {
   ref_mode_e mode;
-  float amp_v;          // 幅值 (cnt/s, ±amp_v)
+  float amp_v_cnts;          // 幅值 (cnt/s, ±amp_v_cnts)
   float freq_hz;        // 正弦频率 (Hz)
-  float ramp_acc;       // 斜坡加速度 (cnt/s^2)
+  float ramp_acc_cnts_per_s2;       // 斜坡加速度 (cnt/s^2)
   float phase_rad;      // 正弦相位 [0, 2*pi)
-  float ramp_v;         // 斜坡当前目标速度 [-amp_v, +amp_v]
+  float ramp_v_cnts;         // 斜坡当前目标速度 [-amp_v_cnts, +amp_v_cnts]
   float ramp_dir;       // 斜坡方向 (+1.0f / -1.0f)
 } vel_ref_gen_t;
 
@@ -125,7 +126,7 @@ typedef struct _wheel_unit_t {
   wheel_tb6612_t dev;
 
   bool use_dual_loop;   // PA1: H -> 双环, L -> 单速度环
-  float target_v;
+  float target_v_cnts;
   float target_deg;
   pid_design_t design;
   ref_gen_t ref;
@@ -138,8 +139,8 @@ typedef struct _comm_unit_t {
 } comm_unit_t;
 
 typedef struct _cal_data_t {
-  float power;
-  int32_t wentai_speed;
+  float duty;           // 该标定段施加的带符号占空比 [-1, 1]
+  int32_t steady_speed; // 稳态速度 (cnt/s)
   int32_t t50_ms;       // 首次到达 50% 变化量的时刻 (ms)
   int32_t t632_ms;      // 首次到达 63.2% 变化量的时刻 (ms, 单点法 tau)
   int32_t t90_ms;       // 首次到达 90% 变化量的时刻 (ms)
@@ -151,30 +152,30 @@ typedef struct _cal_ctx_t {
   bool is_enabled;
   uint8_t cnt;
   uint32_t tick_cnt;
-  int32_t step_v0;
-  int32_t speed_log[CAL_STEP_TICKS];
+  int32_t step_v0_cnts;
+  int32_t speed_log_cnts[CAL_STEP_TICKS];
   cal_data_t datas[CAL_STEPS];
 } cal_ctx_t;
 
 static const pid_design_t default_pid_design = {
   .fixed = {
-    .c      = MOTOR_C,
-    .d      = MOTOR_D,
-    .tau    = MOTOR_TAU,
-    .td     = MOTOR_TD,
-    .ts     = (float)CTRL_PERIOD_MS * 1e-3f,
-    .dx_min = 1.0f,
-    .u_max  = 1.0f,
-    .v_max  = 4000.0f,
+    .c_duty_per_cnts = MOTOR_C_DUTY_PER_CNTS,
+    .d_duty          = MOTOR_D_DUTY,
+    .tau_ms          = MOTOR_TAU_MS,
+    .td_ms           = MOTOR_TD_MS,
+    .ts_ms           = (float)CTRL_PERIOD_MS,
+    .dx_min_cnt      = 1.0f,
+    .u_max_duty      = 1.0f,
+    .v_max_cnts      = 4000.0f,
   },
   .spec = {
-    .alpha_v      = 20.0f,
-    .zeta         = 1.2f,
-    .t_v          = 0.0160f,
-    .dphi_max_deg = 15.0f,
-    .du_allow     = 0.03f,
-    .t_smooth     = 0.0f,
-    .zero_cancel  = false,
+    .alpha_v_per_s = 20.0f,
+    .zeta          = 1.2f,
+    .t_v_ms        = 16.0f,
+    .dphi_max_deg  = 15.0f,
+    .du_allow_duty = 0.03f,
+    .t_smooth_ms   = 0.0f,
+    .zero_cancel   = false,
   },
 };
 
@@ -208,20 +209,20 @@ static void update_pid_design(bool force) {
     const struct _pid_design_spec_t *ls = &last_design.spec;
 
     bool design_equal =
-        (f->c == lf->c) &&
-        (f->d == lf->d) &&
-        (f->tau == lf->tau) &&
-        (f->td == lf->td) &&
-        (f->ts == lf->ts) &&
-        (f->dx_min == lf->dx_min) &&
-        (f->u_max == lf->u_max) &&
-        (f->v_max == lf->v_max) &&
-        (s->alpha_v == ls->alpha_v) &&
+        (f->c_duty_per_cnts == lf->c_duty_per_cnts) &&
+        (f->d_duty == lf->d_duty) &&
+        (f->tau_ms == lf->tau_ms) &&
+        (f->td_ms == lf->td_ms) &&
+        (f->ts_ms == lf->ts_ms) &&
+        (f->dx_min_cnt == lf->dx_min_cnt) &&
+        (f->u_max_duty == lf->u_max_duty) &&
+        (f->v_max_cnts == lf->v_max_cnts) &&
+        (s->alpha_v_per_s == ls->alpha_v_per_s) &&
         (s->zeta == ls->zeta) &&
-        (s->t_v == ls->t_v) &&
+        (s->t_v_ms == ls->t_v_ms) &&
         (s->dphi_max_deg == ls->dphi_max_deg) &&
-        (s->du_allow == ls->du_allow) &&
-        (s->t_smooth == ls->t_smooth) &&
+        (s->du_allow_duty == ls->du_allow_duty) &&
+        (s->t_smooth_ms == ls->t_smooth_ms) &&
         (s->zero_cancel == ls->zero_cancel);
 
     if (design_equal && (!s->zero_cancel || cur_mode == last_mode)) {
@@ -229,25 +230,30 @@ static void update_pid_design(bool force) {
     }
   }
 
-  float m = f->c * f->tau;
-  float kpv = 2.0f * s->zeta * m * s->alpha_v - f->c;
+  const float ts_s = f->ts_ms * DEV_MS_TO_S;
+  const float tau_s = f->tau_ms * DEV_MS_TO_S;
+  const float td_s = f->td_ms * DEV_MS_TO_S;
+
+  float m = f->c_duty_per_cnts * tau_s;
+  float kpv = 2.0f * s->zeta * m * s->alpha_v_per_s - f->c_duty_per_cnts;
   if (kpv < 0.0f) {
     kpv = 0.0f;
   }
-  float kiv = m * s->alpha_v * s->alpha_v;
+  float kiv = m * s->alpha_v_per_s * s->alpha_v_per_s;
 
   float tv = 0.0f;
-  if (s->t_v > 0.0f) {
-    tv = s->t_v;
+  if (s->t_v_ms > 0.0f) {
+    tv = s->t_v_ms * DEV_MS_TO_S;
   } else if (s->zero_cancel) {
-    tv = (s->alpha_v > 1e-6f) ? (2.0f * s->zeta / s->alpha_v + f->td) : f->td;
+    tv = (s->alpha_v_per_s > 1e-6f) ? (2.0f * s->zeta / s->alpha_v_per_s + td_s) : td_s;
   } else {
-    float denom = f->tau * s->alpha_v * s->alpha_v;
-    tv = (denom > 1e-6f) ? (1.0f / denom + f->td) : f->td;
+    float denom = tau_s * s->alpha_v_per_s * s->alpha_v_per_s;
+    tv = (denom > 1e-6f) ? (1.0f / denom + td_s) : td_s;
   }
   float kpx_tv = (tv > 0.001f) ? (1.0f / (4.0f * tv)) : 0.0f;
-  float kpx_brk = (m * f->v_max > 1e-9f)
-                  ? ((f->u_max + f->c * f->v_max + f->d) / (m * f->v_max))
+  float kpx_brk = (m * f->v_max_cnts > 1e-9f)
+                  ? ((f->u_max_duty + f->c_duty_per_cnts * f->v_max_cnts + f->d_duty) /
+                     (m * f->v_max_cnts))
                   : kpx_tv;
   float kpx = (kpx_tv < kpx_brk) ? kpx_tv : kpx_brk;
 
@@ -255,9 +261,9 @@ static void update_pid_design(bool force) {
   if (dphi_deg < 5.0f) dphi_deg = 5.0f;
   if (dphi_deg > 45.0f) dphi_deg = 45.0f;
   float dphi_rad = dphi_deg * 0.0174532925f;
-  float kv_lo = 1.0f - expf(-(s->alpha_v * f->ts) / tanf(dphi_rad));
-  float kv_hi = (kpv * f->dx_min > 1e-9f)
-                ? ((s->du_allow * f->ts) / (kpv * f->dx_min))
+  float kv_lo = 1.0f - expf(-(s->alpha_v_per_s * ts_s) / tanf(dphi_rad));
+  float kv_hi = (kpv * f->dx_min_cnt > 1e-9f)
+                ? ((s->du_allow_duty * ts_s) / (kpv * f->dx_min_cnt))
                 : 1.0f;
   if (kv_lo < 0.05f) kv_lo = 0.05f;
   if (kv_lo > 1.0f) kv_lo = 1.0f;
@@ -269,9 +275,9 @@ static void update_pid_design(bool force) {
 
   float kr = 1.0f;
   if (cur_mode == WHEEL_CTRL_MODE_SPEED && s->zero_cancel && kpv > 1e-9f) {
-    kr = 1.0f - expf(-(kiv / kpv) * f->ts);
-  } else if (s->t_smooth > 0.0f) {
-    kr = 1.0f - expf(-3.0f * f->ts / s->t_smooth);
+    kr = 1.0f - expf(-(kiv / kpv) * ts_s);
+  } else if (s->t_smooth_ms > 0.0f) {
+    kr = 1.0f - expf(-3.0f * ts_s / (s->t_smooth_ms * DEV_MS_TO_S));
   }
   if (kr < 0.01f) kr = 0.01f;
   if (kr > 1.0f) kr = 1.0f;
@@ -292,7 +298,7 @@ static void init_devs(void) {
     .kp               = 3.39e-4f,
     .ki               = 3.67e-3f,
     .kd               = 0.0f,
-    .dt               = (float)CTRL_PERIOD_MS * 1e-3f,
+    .dt_ms             = (float)CTRL_PERIOD_MS,
     .out_min          = -1.0f,
     .out_max          =  1.0f,
     .i_sep_threshold  = 0.0f,
@@ -304,7 +310,7 @@ static void init_devs(void) {
   static const pid_cfg_t pid_cfg_x = {
     .mode        = PID_MODE_POSITION,
     .kp          = 15.625f,
-    .dt          = (float)CTRL_PERIOD_MS * 1e-3f,
+    .dt_ms       = (float)CTRL_PERIOD_MS,
     .out_min     = -4000.0f,
     .out_max     =  4000.0f,
     .deadband    = 1.0f,
@@ -337,15 +343,15 @@ static void init_devs(void) {
     .vel_ctrl = &wel.pid_v,
     .pos_ctrl = &wel.pid_x,
     .ctrl_cfg = {
-      .dt               = (float)CTRL_PERIOD_MS * 1e-3f,
-      .vel_ff_k         = MOTOR_C,
-      .acc_ff_k         = MOTOR_M,
-      .acc_ff_limit     = 0.18f,
+      .dt_ms             = (float)CTRL_PERIOD_MS,
+      .vel_ff_duty_per_cnts         = MOTOR_C_DUTY_PER_CNTS,
+      .acc_ff_duty_per_cnts2         = MOTOR_M_DUTY_PER_CNTS2,
+      .acc_ff_limit_duty     = 0.18f,
       .pos_vff_k        = 1.0f,
-      .pos_vff_limit    = 4000.0f,
+      .pos_vff_limit_cnts    = 4000.0f,
       .pos_vff_filter_k = 0.35f,
-      .deadzone_ff      = MOTOR_D,
-      .ff_ramp_speed    = 200.0f,
+      .deadzone_ff_duty      = MOTOR_D_DUTY,
+      .ff_ramp_speed_cnts    = 200.0f,
       .tar_filter_k     = 1.0f,
       .v_filter_k       = 0.36f,
     },
@@ -359,12 +365,12 @@ static void init_devs(void) {
     .comm = &comm.rtt.base,
   };
 
-  static const float cal_powers[CAL_STEPS] = {1.0f, 0.2f, 0.8f, 0.5f, 1.0f};
+  static const float cal_duties[CAL_STEPS] = {1.0f, 0.2f, 0.8f, 0.5f, 1.0f};
   for (uint32_t i = 0; i < CAL_STEPS; i++) {
-    cal.datas[i].power = cal_powers[i];
+    cal.datas[i].duty = cal_duties[i];
   }
 
-  wel.target_v = 4000.0f;
+  wel.target_v_cnts = 4000.0f;
   wel.design = default_pid_design;
   wel.ref = (ref_gen_t){
     .mode     = REF_MODE_MANUAL,
@@ -375,9 +381,9 @@ static void init_devs(void) {
   };
   wel.vel_ref = (vel_ref_gen_t){
     .mode     = REF_MODE_MANUAL,
-    .amp_v    = 4000.0f,
+    .amp_v_cnts    = 4000.0f,
     .freq_hz  = 0.5f,
-    .ramp_acc = 4000.0f,
+    .ramp_acc_cnts_per_s2 = 4000.0f,
     .ramp_dir = 1.0f,
   };
 
@@ -396,7 +402,7 @@ static void init_devs(void) {
 static void pos_ref_gen_set_mode(ref_mode_e mode) {
   wel.ref.mode = mode;
   wel.ref.phase_rad = 0.0f;
-  wel.ref.ramp_offset = 0.0f;
+  wel.ref.ramp_offset_deg = 0.0f;
   wel.ref.ramp_dir = 1.0f;
 
   if (mode != REF_MODE_MANUAL) {
@@ -404,7 +410,7 @@ static void pos_ref_gen_set_mode(ref_mode_e mode) {
     if (wel.dev.base.ctrl.mode != WHEEL_CTRL_MODE_POSITION) {
       wel.use_dual_loop = true;
       wel.dev.base.ctrl.ops->set_mode(&wel.dev.base.ctrl, WHEEL_CTRL_MODE_POSITION);
-      wel.dev.base.ctrl.ops->set_max_speed(&wel.dev.base.ctrl, wel.target_v);
+      wel.dev.base.ctrl.ops->set_max_speed_cnts(&wel.dev.base.ctrl, wel.target_v_cnts);
     }
     wel.ref.center_deg = wel.dev.base.ctrl.actual_deg;
     wel.target_deg = wel.ref.center_deg;
@@ -415,7 +421,7 @@ static void pos_ref_gen_set_mode(ref_mode_e mode) {
 static void vel_ref_gen_set_mode(ref_mode_e mode) {
   wel.vel_ref.mode = mode;
   wel.vel_ref.phase_rad = 0.0f;
-  wel.vel_ref.ramp_v = 0.0f;
+  wel.vel_ref.ramp_v_cnts = 0.0f;
   wel.vel_ref.ramp_dir = 1.0f;
 
   if (mode != REF_MODE_MANUAL) {
@@ -424,29 +430,29 @@ static void vel_ref_gen_set_mode(ref_mode_e mode) {
       wel.use_dual_loop = false;
       wel.dev.base.ctrl.ops->set_mode(&wel.dev.base.ctrl, WHEEL_CTRL_MODE_SPEED);
     }
-    wel.target_v = 0.0f;
-    wel.dev.base.ctrl.ops->set_target_speed(&wel.dev.base.ctrl, 0.0f);
+    wel.target_v_cnts = 0.0f;
+    wel.dev.base.ctrl.ops->set_target_speed_cnts(&wel.dev.base.ctrl, 0.0f);
   }
 }
 
 static void update_ref_gen(void) {
-  const float dt = (float)CTRL_PERIOD_MS * 1e-3f;
+  const float dt_s = (float)CTRL_PERIOD_MS * DEV_MS_TO_S;
   const float two_pi = 6.2831853f;
 
   if (wel.dev.base.ctrl.mode == WHEEL_CTRL_MODE_POSITION &&
       wel.ref.mode != REF_MODE_MANUAL) {
     if (wel.ref.mode == REF_MODE_RAMP) {
-      wel.ref.ramp_offset += wel.ref.ramp_dir * wel.ref.ramp_dps * dt;
-      if (wel.ref.ramp_offset >= wel.ref.amp_deg) {
-        wel.ref.ramp_offset = wel.ref.amp_deg;
+      wel.ref.ramp_offset_deg += wel.ref.ramp_dir * wel.ref.ramp_dps * dt_s;
+      if (wel.ref.ramp_offset_deg >= wel.ref.amp_deg) {
+        wel.ref.ramp_offset_deg = wel.ref.amp_deg;
         wel.ref.ramp_dir = -1.0f;
-      } else if (wel.ref.ramp_offset <= -wel.ref.amp_deg) {
-        wel.ref.ramp_offset = -wel.ref.amp_deg;
+      } else if (wel.ref.ramp_offset_deg <= -wel.ref.amp_deg) {
+        wel.ref.ramp_offset_deg = -wel.ref.amp_deg;
         wel.ref.ramp_dir = 1.0f;
       }
-      wel.target_deg = wel.ref.center_deg + wel.ref.ramp_offset;
+      wel.target_deg = wel.ref.center_deg + wel.ref.ramp_offset_deg;
     } else if (wel.ref.mode == REF_MODE_SINE) {
-      wel.ref.phase_rad += two_pi * wel.ref.freq_hz * dt;
+      wel.ref.phase_rad += two_pi * wel.ref.freq_hz * dt_s;
       if (wel.ref.phase_rad >= two_pi) {
         wel.ref.phase_rad -= two_pi;
       }
@@ -457,24 +463,24 @@ static void update_ref_gen(void) {
   } else if (wel.dev.base.ctrl.mode == WHEEL_CTRL_MODE_SPEED &&
              wel.vel_ref.mode != REF_MODE_MANUAL) {
     if (wel.vel_ref.mode == REF_MODE_RAMP) {
-      wel.vel_ref.ramp_v += wel.vel_ref.ramp_dir * wel.vel_ref.ramp_acc * dt;
-      if (wel.vel_ref.ramp_v >= wel.vel_ref.amp_v) {
-        wel.vel_ref.ramp_v = wel.vel_ref.amp_v;
+      wel.vel_ref.ramp_v_cnts += wel.vel_ref.ramp_dir * wel.vel_ref.ramp_acc_cnts_per_s2 * dt_s;
+      if (wel.vel_ref.ramp_v_cnts >= wel.vel_ref.amp_v_cnts) {
+        wel.vel_ref.ramp_v_cnts = wel.vel_ref.amp_v_cnts;
         wel.vel_ref.ramp_dir = -1.0f;
-      } else if (wel.vel_ref.ramp_v <= -wel.vel_ref.amp_v) {
-        wel.vel_ref.ramp_v = -wel.vel_ref.amp_v;
+      } else if (wel.vel_ref.ramp_v_cnts <= -wel.vel_ref.amp_v_cnts) {
+        wel.vel_ref.ramp_v_cnts = -wel.vel_ref.amp_v_cnts;
         wel.vel_ref.ramp_dir = 1.0f;
       }
-      wel.target_v = wel.vel_ref.ramp_v;
+      wel.target_v_cnts = wel.vel_ref.ramp_v_cnts;
     } else if (wel.vel_ref.mode == REF_MODE_SINE) {
-      wel.vel_ref.phase_rad += two_pi * wel.vel_ref.freq_hz * dt;
+      wel.vel_ref.phase_rad += two_pi * wel.vel_ref.freq_hz * dt_s;
       if (wel.vel_ref.phase_rad >= two_pi) {
         wel.vel_ref.phase_rad -= two_pi;
       }
-      wel.target_v = wel.vel_ref.amp_v * sinf(wel.vel_ref.phase_rad);
+      wel.target_v_cnts = wel.vel_ref.amp_v_cnts * sinf(wel.vel_ref.phase_rad);
     }
 
-    wel.dev.base.ctrl.ops->set_target_speed(&wel.dev.base.ctrl, wel.target_v);
+    wel.dev.base.ctrl.ops->set_target_speed_cnts(&wel.dev.base.ctrl, wel.target_v_cnts);
   }
 }
 
@@ -482,15 +488,15 @@ static void update_ref_gen(void) {
 // 报文格式: [0xAA] [cmd_id] [float 4B 小端] [0x55]
 //------------------------------------------------------------------------------
 // 0x00~0x0F 模式/目标:      0x00 = mode(0:IDLE,1:SPEED,2:POS),
-//                           0x01 = target_v,
+//                           0x01 = target_v_cnts,
 //                           0x02 = target_deg,
 //                           0x03 = ctrl_reset,
 //                           0x04 = reset_angle,
 //                           0x0F = reset_all
 //------------------------------------------------------------------------------
-// 0x10~0x1F 模型整定:       0x10 = alpha_v,
+// 0x10~0x1F 模型整定:       0x10 = alpha_v_per_s,
 //                           0x11 = zeta,
-//                           0x12 = t_v
+//                           0x12 = t_v_ms (ms)
 //------------------------------------------------------------------------------
 // 0x20~0x2F 速度环 pid_v:   0x20 = kp,
 //                           0x21 = ki,
@@ -520,13 +526,13 @@ static void update_ref_gen(void) {
 //                           0x41 = v_filter_k,
 //                           0x42 = pos_vff_filter_k
 //------------------------------------------------------------------------------
-// 0x50~0x5F 前馈:           0x50 = deadzone_ff,
-//                           0x51 = ff_ramp_speed,
-//                           0x52 = vel_ff_k,
-//                           0x53 = acc_ff_k,
-//                           0x54 = acc_ff_limit,
+// 0x50~0x5F 前馈:           0x50 = deadzone_ff_duty,
+//                           0x51 = ff_ramp_speed_cnts,
+//                           0x52 = vel_ff_duty_per_cnts,
+//                           0x53 = acc_ff_duty_per_cnts2,
+//                           0x54 = acc_ff_limit_duty,
 //                           0x55 = pos_vff_k,
-//                           0x56 = pos_vff_limit
+//                           0x56 = pos_vff_limit_cnts
 //------------------------------------------------------------------------------
 // 0x60~0x6F 位置跟随信号源: 0x60 = ref_mode (0:MANUAL, 1:RAMP, 2:SINE),
 //                           0x61 = amp_deg,
@@ -534,9 +540,9 @@ static void update_ref_gen(void) {
 //                           0x63 = ramp_dps
 //------------------------------------------------------------------------------
 // 0x70~0x7F 速度跟随信号源: 0x70 = vel_ref_mode (0:MANUAL, 1:RAMP, 2:SINE),
-//                           0x71 = vel_amp (cnt/s),
+//                           0x71 = amp_v_cnts (cnt/s),
 //                           0x72 = vel_freq_hz (Hz),
-//                           0x73 = vel_ramp_acc (cnt/s^2)
+//                           0x73 = ramp_acc_cnts_per_s2 (cnt/s^2)
 //------------------------------------------------------------------------------
 static void poll_rtt_cmd(void) {
   static uint8_t frame[7];
@@ -578,24 +584,24 @@ static void poll_rtt_cmd(void) {
                 wel.vel_ref.mode = REF_MODE_MANUAL;
                 wel.use_dual_loop = false;
                 wel.dev.base.ctrl.ops->set_mode(&wel.dev.base.ctrl, WHEEL_CTRL_MODE_SPEED);
-                wel.dev.base.ctrl.ops->set_target_speed(&wel.dev.base.ctrl, wel.target_v);
+                wel.dev.base.ctrl.ops->set_target_speed_cnts(&wel.dev.base.ctrl, wel.target_v_cnts);
               } else {
                 wel.vel_ref.mode = REF_MODE_MANUAL;
                 wel.use_dual_loop = true;
                 wel.dev.base.ctrl.ops->set_mode(&wel.dev.base.ctrl, WHEEL_CTRL_MODE_POSITION);
-                wel.dev.base.ctrl.ops->set_max_speed(&wel.dev.base.ctrl, wel.target_v);
+                wel.dev.base.ctrl.ops->set_max_speed_cnts(&wel.dev.base.ctrl, wel.target_v_cnts);
                 wel.target_deg = wel.dev.base.ctrl.target_deg;
               }
               break;
-            case 0x01u:                                  // 0x01 -> set target_v / max_speed
+            case 0x01u:                                  // 0x01 -> set target_v_cnts / max_speed_cnts
               if (val > 10000.0f) val = 10000.0f;
               if (val < -10000.0f) val = -10000.0f;
-              wel.target_v = val;
+              wel.target_v_cnts = val;
               if (wel.dev.base.ctrl.mode == WHEEL_CTRL_MODE_POSITION) {
-                wel.dev.base.ctrl.ops->set_max_speed(&wel.dev.base.ctrl, val);
+                wel.dev.base.ctrl.ops->set_max_speed_cnts(&wel.dev.base.ctrl, val);
               } else {
                 wel.vel_ref.mode = REF_MODE_MANUAL;
-                wel.dev.base.ctrl.ops->set_target_speed(&wel.dev.base.ctrl, val);
+                wel.dev.base.ctrl.ops->set_target_speed_cnts(&wel.dev.base.ctrl, val);
               }
               break;
             case 0x02u:                                  // 0x02 -> set target_deg (滑块/手动直接接管)
@@ -630,9 +636,9 @@ static void poll_rtt_cmd(void) {
               wel.ref.freq_hz = 0.5f;
               wel.ref.ramp_dps = 360.0f;
               wel.vel_ref.mode = REF_MODE_MANUAL;
-              wel.vel_ref.amp_v = 4000.0f;
+              wel.vel_ref.amp_v_cnts = 4000.0f;
               wel.vel_ref.freq_hz = 0.5f;
-              wel.vel_ref.ramp_acc = 4000.0f;
+              wel.vel_ref.ramp_acc_cnts_per_s2 = 4000.0f;
               wel.design = default_pid_design;
               wel.dev.base.ctrl.cfg = wel.dev.cfg.ctrl_cfg;
               wel.pid_v.cfg.mode = PID_MODE_POSITION;
@@ -657,24 +663,24 @@ static void poll_rtt_cmd(void) {
               break;
 
             /* ---------- 0x10~0x1F: 模型极点配置 ---------- */
-            case 0x10u:                                  // 0x10 -> set alpha_v
+            case 0x10u:                                  // 0x10 -> set alpha_v_per_s
               if (val < 1.0f) val = 1.0f;
               if (val > 100.0f) val = 100.0f;
-              wel.design.spec.alpha_v = val;
+              wel.design.spec.alpha_v_per_s = val;
               break;
             case 0x11u:                                  // 0x11 -> set zeta
               if (val < 0.5f) val = 0.5f;
               if (val > 3.0f) val = 3.0f;
               wel.design.spec.zeta = val;
               break;
-            case 0x12u:                                  // 0x12 -> set t_v (<= 0 自动计算)
+            case 0x12u:                                  // 0x12 -> set t_v_ms (ms, <= 0 自动计算)
               if (val <= 0.0f) {
                 val = 0.0f;
               } else {
-                if (val < 0.005f) val = 0.005f;
-                if (val > 1.0f) val = 1.0f;
+                if (val < 5.0f) val = 5.0f;
+                if (val > 1000.0f) val = 1000.0f;
               }
-              wel.design.spec.t_v = val;
+              wel.design.spec.t_v_ms = val;
               break;
 
             /* ---------- 0x20~0x2F: 速度环 pid_v ---------- */
@@ -799,40 +805,40 @@ static void poll_rtt_cmd(void) {
               break;
 
             /* ---------- 0x50~0x5F: 前馈 ---------- */
-            case 0x50u:                                  // 0x50 -> set deadzone_ff
+            case 0x50u:                                  // 0x50 -> set deadzone_ff_duty
               if (val < 0.0f) val = 0.0f;
               if (val > 0.3f) val = 0.3f;
-              wel.dev.base.ctrl.cfg.deadzone_ff = val;
+              wel.dev.base.ctrl.cfg.deadzone_ff_duty = val;
               break;
-            case 0x51u:                                  // 0x51 -> set ff_ramp_speed
+            case 0x51u:                                  // 0x51 -> set ff_ramp_speed_cnts
               if (val < 0.0f) val = 0.0f;
               if (val > 500.0f) val = 500.0f;
-              wel.dev.base.ctrl.cfg.ff_ramp_speed = val;
+              wel.dev.base.ctrl.cfg.ff_ramp_speed_cnts = val;
               break;
-            case 0x52u:                                  // 0x52 -> set vel_ff_k
+            case 0x52u:                                  // 0x52 -> set vel_ff_duty_per_cnts
               if (val < 0.0f) val = 0.0f;
               if (val > 0.001f) val = 0.001f;
-              wel.dev.base.ctrl.cfg.vel_ff_k = val;
+              wel.dev.base.ctrl.cfg.vel_ff_duty_per_cnts = val;
               break;
-            case 0x53u:                                  // 0x53 -> set acc_ff_k
+            case 0x53u:                                  // 0x53 -> set acc_ff_duty_per_cnts2
               if (val < 0.0f) val = 0.0f;
               if (val > 0.001f) val = 0.001f;
-              wel.dev.base.ctrl.cfg.acc_ff_k = val;
+              wel.dev.base.ctrl.cfg.acc_ff_duty_per_cnts2 = val;
               break;
-            case 0x54u:                                  // 0x54 -> set acc_ff_limit
+            case 0x54u:                                  // 0x54 -> set acc_ff_limit_duty
               if (val < 0.0f) val = 0.0f;
               if (val > 1.0f) val = 1.0f;
-              wel.dev.base.ctrl.cfg.acc_ff_limit = val;
+              wel.dev.base.ctrl.cfg.acc_ff_limit_duty = val;
               break;
             case 0x55u:                                  // 0x55 -> set pos_vff_k
               if (val < 0.0f) val = 0.0f;
               if (val > 2.0f) val = 2.0f;
               wel.dev.base.ctrl.cfg.pos_vff_k = val;
               break;
-            case 0x56u:                                  // 0x56 -> set pos_vff_limit (cnt/s)
+            case 0x56u:                                  // 0x56 -> set pos_vff_limit_cnts (cnt/s)
               if (val < 0.0f) val = 0.0f;
               if (val > 10000.0f) val = 10000.0f;
-              wel.dev.base.ctrl.cfg.pos_vff_limit = val;
+              wel.dev.base.ctrl.cfg.pos_vff_limit_cnts = val;
               break;
 
             /* ---------- 0x60~0x6F: 位置跟随信号源 ---------- */
@@ -871,20 +877,20 @@ static void poll_rtt_cmd(void) {
                 vel_ref_gen_set_mode(REF_MODE_SINE);
               }
               break;
-            case 0x71u:                                  // 0x71 -> vel_ref amp_v (cnt/s)
+            case 0x71u:                                  // 0x71 -> vel_ref amp_v_cnts (cnt/s)
               if (val < 100.0f) val = 100.0f;
               if (val > 9000.0f) val = 9000.0f;
-              wel.vel_ref.amp_v = val;
+              wel.vel_ref.amp_v_cnts = val;
               break;
             case 0x72u:                                  // 0x72 -> vel_ref sine freq_hz
               if (val < 0.05f) val = 0.05f;
               if (val > 5.0f) val = 5.0f;
               wel.vel_ref.freq_hz = val;
               break;
-            case 0x73u:                                  // 0x73 -> vel_ref ramp_acc (cnt/s^2)
+            case 0x73u:                                  // 0x73 -> vel_ref ramp_acc_cnts_per_s2 (cnt/s^2)
               if (val < 100.0f) val = 100.0f;
               if (val > 50000.0f) val = 50000.0f;
-              wel.vel_ref.ramp_acc = val;
+              wel.vel_ref.ramp_acc_cnts_per_s2 = val;
               break;
 
             default:
@@ -951,15 +957,15 @@ int main(void)
   cal.is_enabled = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0) == GPIO_PIN_SET);
   wel.use_dual_loop = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_1) == GPIO_PIN_SET);
   if (cal.is_enabled) {
-    wel.dev.base.ops->set_power(&wel.dev.base, cal.datas[0].power);
+    wel.dev.base.ops->set_duty_signed(&wel.dev.base, cal.datas[0].duty);
   } else {
     if (wel.use_dual_loop) {
       wel.dev.base.ctrl.ops->set_mode(&wel.dev.base.ctrl, WHEEL_CTRL_MODE_POSITION);
-      wel.dev.base.ctrl.ops->set_max_speed(&wel.dev.base.ctrl, wel.target_v);
+      wel.dev.base.ctrl.ops->set_max_speed_cnts(&wel.dev.base.ctrl, wel.target_v_cnts);
       wel.dev.base.ctrl.ops->set_target_deg(&wel.dev.base.ctrl, wel.target_deg);
     } else {
       wel.dev.base.ctrl.ops->set_mode(&wel.dev.base.ctrl, WHEEL_CTRL_MODE_SPEED);
-      wel.dev.base.ctrl.ops->set_target_speed(&wel.dev.base.ctrl, wel.target_v);
+      wel.dev.base.ctrl.ops->set_target_speed_cnts(&wel.dev.base.ctrl, wel.target_v_cnts);
     }
   }
 
@@ -974,47 +980,47 @@ int main(void)
       if (cal.is_enabled) {
         // 1. 采样编码器并把当前速度同步发给 VOFA+
         wel.dev.base.ops->update(&wel.dev.base);
-        int32_t speed = wel.dev.base.ops->get_speed(&wel.dev.base);
-        float cur_pwr = (cal.cnt < CAL_STEPS) ? cal.datas[cal.cnt].power : 0.0f;
-        float wave[2] = {cur_pwr * 1000.0f, (float)speed};
+        int32_t speed_cnts = wel.dev.base.ops->get_speed_cnts(&wel.dev.base);
+        float cur_duty = (cal.cnt < CAL_STEPS) ? cal.datas[cal.cnt].duty : 0.0f;
+        float wave[2] = {cur_duty * 1000.0f, (float)speed_cnts};
         comm.jf.ops->send(&comm.jf, wave, 2);
 
         if (cal.cnt >= CAL_STEPS) {
-          wel.dev.base.ops->set_power(&wel.dev.base, 0.0f);
+          wel.dev.base.ops->set_duty_signed(&wel.dev.base, 0.0f);
           continue;
         }
 
-        // 2. 把这一段每 5ms 的速度存进 speed_log，供段末回算
-        cal.speed_log[cal.tick_cnt] = speed;
+        // 2. 把这一段每 5ms 的速度存进 speed_log_cnts，供段末回算
+        cal.speed_log_cnts[cal.tick_cnt] = speed_cnts;
         cal.tick_cnt++;
 
         if (cal.tick_cnt >= CAL_STEP_TICKS) {
-          // 3. 计算 wentai_speed (v_inf)：取本段最后 20 个点(最后 100ms)求平均
-          int64_t sum = 0;
+          // 3. 计算 steady_speed (v_inf)：取本段最后 20 个点(最后 100ms)求平均
+          int64_t sum_cnts = 0;
           for (uint32_t i = CAL_STEP_TICKS - 20u; i < CAL_STEP_TICKS; i++) {
-            sum += cal.speed_log[i];
+            sum_cnts += cal.speed_log_cnts[i];
           }
-          int32_t v_ss = (int32_t)(sum / 20);
-          cal.datas[cal.cnt].wentai_speed = v_ss;
+          int32_t v_ss_cnts = (int32_t)(sum_cnts / 20);
+          cal.datas[cal.cnt].steady_speed = v_ss_cnts;
 
-          // 4. 回扫 speed_log，求 t50 / t632 / t90 (ms) 及两点法 tau / td
-          float dv = (float)(v_ss - cal.step_v0);
-          float target_50  = (float)cal.step_v0 + 0.500f * dv;
-          float target_632 = (float)cal.step_v0 + 0.632f * dv;
-          float target_90  = (float)cal.step_v0 + 0.900f * dv;
+          // 4. 回扫 speed_log_cnts，求 t50 / t632 / t90 (ms) 及两点法 tau / td
+          float dv_cnts = (float)(v_ss_cnts - cal.step_v0_cnts);
+          float target_50_cnts  = (float)cal.step_v0_cnts + 0.500f * dv_cnts;
+          float target_632_cnts = (float)cal.step_v0_cnts + 0.632f * dv_cnts;
+          float target_90_cnts  = (float)cal.step_v0_cnts + 0.900f * dv_cnts;
           int32_t t50_ms = -1;
           int32_t t632_ms = -1;
           int32_t t90_ms = -1;
           for (uint32_t i = 0; i < CAL_STEP_TICKS; i++) {
-            float v = (float)cal.speed_log[i];
+            float v_cnts = (float)cal.speed_log_cnts[i];
             int32_t t_ms = (int32_t)((i + 1u) * wel.enc.cfg.sample_period_ms);
-            if (t50_ms < 0 && ((dv >= 0.0f && v >= target_50) || (dv < 0.0f && v <= target_50))) {
+            if (t50_ms < 0 && ((dv_cnts >= 0.0f && v_cnts >= target_50_cnts) || (dv_cnts < 0.0f && v_cnts <= target_50_cnts))) {
               t50_ms = t_ms;
             }
-            if (t632_ms < 0 && ((dv >= 0.0f && v >= target_632) || (dv < 0.0f && v <= target_632))) {
+            if (t632_ms < 0 && ((dv_cnts >= 0.0f && v_cnts >= target_632_cnts) || (dv_cnts < 0.0f && v_cnts <= target_632_cnts))) {
               t632_ms = t_ms;
             }
-            if (t90_ms < 0 && ((dv >= 0.0f && v >= target_90) || (dv < 0.0f && v <= target_90))) {
+            if (t90_ms < 0 && ((dv_cnts >= 0.0f && v_cnts >= target_90_cnts) || (dv_cnts < 0.0f && v_cnts <= target_90_cnts))) {
               t90_ms = t_ms;
               break;
             }
@@ -1032,14 +1038,14 @@ int main(void)
             cal.datas[cal.cnt].td_ms = 0.0f;
           }
 
-          // 5. 保存当前稳态速度作为下一段的初速度 step_v0，并切换下一段功率
-          cal.step_v0 = v_ss;
+          // 5. 保存当前稳态速度作为下一段的初速度 step_v0_cnts，并切换下一段占空比
+          cal.step_v0_cnts = v_ss_cnts;
           cal.tick_cnt = 0;
           cal.cnt++;
           if (cal.cnt < CAL_STEPS) {
-            wel.dev.base.ops->set_power(&wel.dev.base, cal.datas[cal.cnt].power);
+            wel.dev.base.ops->set_duty_signed(&wel.dev.base, cal.datas[cal.cnt].duty);
           } else {
-            wel.dev.base.ops->set_power(&wel.dev.base, 0.0f);
+            wel.dev.base.ops->set_duty_signed(&wel.dev.base, 0.0f);
           }
         }
       } else {
@@ -1048,18 +1054,18 @@ int main(void)
         update_ref_gen();
         wel.dev.base.ctrl.ops->step(&wel.dev.base.ctrl);
         comm.jf.ops->send(&comm.jf, (const float[]){
-          wel.dev.base.ctrl.v_ref,
-          wel.dev.base.ctrl.actual_v,
+          wel.dev.base.ctrl.v_ref_cnts,
+          wel.dev.base.ctrl.actual_v_cnts,
           wel.dev.base.ctrl.vel_ctrl->err,
           (wel.dev.base.ctrl.mode == WHEEL_CTRL_MODE_POSITION) ? wel.dev.base.ctrl.target_deg_smooth : 0.0f,
           wel.dev.base.ctrl.actual_deg,
-          wel.dev.base.ctrl.angle_err,
-          wel.design.spec.alpha_v,
-          wel.design.spec.t_v,
+          wel.dev.base.ctrl.angle_err_deg,
+          wel.design.spec.alpha_v_per_s,
+          wel.design.spec.t_v_ms,
           wel.design.spec.zeta,
-          wel.dev.cfg.ctrl_cfg.deadzone_ff,
-          wel.dev.cfg.ctrl_cfg.vel_ff_k,
-          wel.dev.cfg.ctrl_cfg.acc_ff_k,
+          wel.dev.cfg.ctrl_cfg.deadzone_ff_duty,
+          wel.dev.cfg.ctrl_cfg.vel_ff_duty_per_cnts,
+          wel.dev.cfg.ctrl_cfg.acc_ff_duty_per_cnts2,
           wel.dev.cfg.ctrl_cfg.pos_vff_k,
         }, 13);
       }

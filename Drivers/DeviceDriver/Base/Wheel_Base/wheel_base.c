@@ -22,37 +22,38 @@ static inline float _sanitize_filter_k(float k) {
   return (k <= 0.0f || k > 1.0f) ? 1.0f : k;
 }
 
-static float _calc_feedforward(wheel_ctrl_t *this, float v_ref) {
+static float _calc_feedforward(wheel_ctrl_t *this, float v_ref_cnts) {
   const wheel_ctrl_cfg_t *cfg = &this->cfg;
 
   /* 1. 静摩擦死区前馈 d (零速附近线性斜坡过渡防定点抖动) */
   float ff_friction = 0.0f;
-  if (cfg->deadzone_ff > 0.0f) {
-    if (cfg->ff_ramp_speed > 0.0f) {
-      float scale = _clampf(v_ref / cfg->ff_ramp_speed, -1.0f, 1.0f);
-      ff_friction = cfg->deadzone_ff * scale;
-    } else if (v_ref > 0.0f) {
-      ff_friction = cfg->deadzone_ff;
-    } else if (v_ref < 0.0f) {
-      ff_friction = -cfg->deadzone_ff;
+  if (cfg->deadzone_ff_duty > 0.0f) {
+    if (cfg->ff_ramp_speed_cnts > 0.0f) {
+      float scale = _clampf(v_ref_cnts / cfg->ff_ramp_speed_cnts, -1.0f, 1.0f);
+      ff_friction = cfg->deadzone_ff_duty * scale;
+    } else if (v_ref_cnts > 0.0f) {
+      ff_friction = cfg->deadzone_ff_duty;
+    } else if (v_ref_cnts < 0.0f) {
+      ff_friction = -cfg->deadzone_ff_duty;
     }
   }
 
-  /* 2. 速度黏滞前馈 C * v_ref */
-  float ff_vel = (cfg->vel_ff_k > 0.0f) ? (cfg->vel_ff_k * v_ref) : 0.0f;
+  /* 2. 速度黏滞前馈 C * v_ref_cnts */
+  float ff_vel = (cfg->vel_ff_duty_per_cnts > 0.0f) ? (cfg->vel_ff_duty_per_cnts * v_ref_cnts) : 0.0f;
 
-  /* 3. 加速度惯量前馈 M * (v_ref[k] - v_ref[k-1]) / dt (首拍对齐防启动尖峰) */
+  /* 3. 加速度惯量前馈 M * (v_ref_cnts[k] - v_ref_cnts[k-1]) / dt_s (首拍对齐防启动尖峰) */
   float ff_acc = 0.0f;
   if (!this->ff_initialized) {
-    this->prev_v_ref = v_ref;
+    this->prev_v_ref_cnts = v_ref_cnts;
     this->ff_initialized = true;
-  } else if (cfg->acc_ff_k > 0.0f && cfg->dt > 0.0f) {
-    ff_acc = cfg->acc_ff_k * (v_ref - this->prev_v_ref) / cfg->dt;
-    if (cfg->acc_ff_limit > 0.0f) {
-      ff_acc = _clampf(ff_acc, -cfg->acc_ff_limit, cfg->acc_ff_limit);
+  } else if (cfg->acc_ff_duty_per_cnts2 > 0.0f && cfg->dt_ms > 0.0f) {
+    float dt_s = cfg->dt_ms * DEV_MS_TO_S;
+    ff_acc = cfg->acc_ff_duty_per_cnts2 * (v_ref_cnts - this->prev_v_ref_cnts) / dt_s;
+    if (cfg->acc_ff_limit_duty > 0.0f) {
+      ff_acc = _clampf(ff_acc, -cfg->acc_ff_limit_duty, cfg->acc_ff_limit_duty);
     }
   }
-  this->prev_v_ref = v_ref;
+  this->prev_v_ref_cnts = v_ref_cnts;
 
   return ff_friction + ff_vel + ff_acc;
 }
@@ -75,23 +76,23 @@ static void _ctrl_reset(wheel_ctrl_t *this) {
   float cur_deg = (w->ops != NULL && w->ops->get_angle_deg != NULL)
                   ? w->ops->get_angle_deg(w) : 0.0f;
 
-  this->target_speed = 0.0f;
-  this->target_speed_smooth = 0.0f;
+  this->target_speed_cnts = 0.0f;
+  this->target_speed_smooth_cnts = 0.0f;
   this->target_deg = cur_deg;
   this->target_deg_smooth = cur_deg;
-  this->prev_v_ref = 0.0f;
+  this->prev_v_ref_cnts = 0.0f;
   this->ff_initialized = false;
   this->prev_target_cnt = cur_cnt;
   this->pos_ff_initialized = false;
 
-  this->v_ref = 0.0f;
-  this->actual_v = 0.0f;
+  this->v_ref_cnts = 0.0f;
+  this->actual_v_cnts = 0.0f;
   this->actual_cnt = cur_cnt;
   this->actual_deg = cur_deg;
-  this->angle_err = 0.0f;
+  this->angle_err_deg = 0.0f;
   this->pos_ff_out = 0.0f;
   this->ff_out = 0.0f;
-  this->power_out = 0.0f;
+  this->duty_out = 0.0f;
 }
 
 static void _ctrl_step(wheel_ctrl_t *this) {
@@ -103,26 +104,26 @@ static void _ctrl_step(wheel_ctrl_t *this) {
   /* 1. 显式触发一次编码器采样并读取状态 */
   w->ops->update(w);
 
-  float actual_v = w->ops->get_speed_filtered(w);
+  float actual_v_cnts = w->ops->get_speed_filtered_cnts(w);
   float actual_cnt = (float)w->ops->get_total_cnt(w);
   float actual_deg = w->ops->get_angle_deg(w);
 
-  this->actual_v = actual_v;
+  this->actual_v_cnts = actual_v_cnts;
   this->actual_cnt = actual_cnt;
   this->actual_deg = actual_deg;
 
   if (this->mode == WHEEL_CTRL_MODE_IDLE || this->vel_ctrl == NULL) {
-    this->v_ref = 0.0f;
-    this->angle_err = 0.0f;
+    this->v_ref_cnts = 0.0f;
+    this->angle_err_deg = 0.0f;
     this->pos_ff_out = 0.0f;
     this->ff_out = 0.0f;
-    this->power_out = 0.0f;
-    w->ops->set_power(w, 0.0f);
+    this->duty_out = 0.0f;
+    w->ops->set_duty_signed(w, 0.0f);
     return;
   }
 
   float tar_k = this->cfg.tar_filter_k;
-  float v_ref = 0.0f;
+  float v_ref_cnts = 0.0f;
 
   if (this->mode == WHEEL_CTRL_MODE_POSITION && this->pos_ctrl != NULL) {
     /* 2a. 外环：角度目标平滑 -> 换算脉冲 -> 指令速度前馈 + 位置控制器 -> 期望速度 (cnt/s) */
@@ -135,10 +136,11 @@ static void _ctrl_step(wheel_ctrl_t *this) {
     if (!this->pos_ff_initialized) {
       this->prev_target_cnt = target_cnt;
       this->pos_ff_initialized = true;
-    } else if (this->cfg.pos_vff_k > 0.0f && this->cfg.dt > 0.0f) {
-      float pos_vff_raw = this->cfg.pos_vff_k * (target_cnt - this->prev_target_cnt) / this->cfg.dt;
-      if (this->cfg.pos_vff_limit > 0.0f) {
-        pos_vff_raw = _clampf(pos_vff_raw, -this->cfg.pos_vff_limit, this->cfg.pos_vff_limit);
+    } else if (this->cfg.pos_vff_k > 0.0f && this->cfg.dt_ms > 0.0f) {
+      float dt_s = this->cfg.dt_ms * DEV_MS_TO_S;
+      float pos_vff_raw = this->cfg.pos_vff_k * (target_cnt - this->prev_target_cnt) / dt_s;
+      if (this->cfg.pos_vff_limit_cnts > 0.0f) {
+        pos_vff_raw = _clampf(pos_vff_raw, -this->cfg.pos_vff_limit_cnts, this->cfg.pos_vff_limit_cnts);
       }
       float vff_k = _sanitize_filter_k(this->cfg.pos_vff_filter_k);
       pos_vff = this->pos_ff_out + vff_k * (pos_vff_raw - this->pos_ff_out);
@@ -150,39 +152,39 @@ static void _ctrl_step(wheel_ctrl_t *this) {
     this->pos_ff_out = pos_vff;
 
     if (this->pos_ctrl->ops->update_ff != NULL) {
-      v_ref = this->pos_ctrl->ops->update_ff(this->pos_ctrl, target_cnt, actual_cnt, pos_vff);
+      v_ref_cnts = this->pos_ctrl->ops->update_ff(this->pos_ctrl, target_cnt, actual_cnt, pos_vff);
     } else {
-      v_ref = this->pos_ctrl->ops->update(this->pos_ctrl, target_cnt, actual_cnt) + pos_vff;
+      v_ref_cnts = this->pos_ctrl->ops->update(this->pos_ctrl, target_cnt, actual_cnt) + pos_vff;
     }
-    this->angle_err = this->target_deg_smooth - actual_deg;
+    this->angle_err_deg = this->target_deg_smooth - actual_deg;
   } else {
     /* 2b. 单环速度模式：目标速度平滑 */
-    this->target_speed_smooth += tar_k * (this->target_speed - this->target_speed_smooth);
-    if (this->target_speed == 0.0f &&
-        this->target_speed_smooth > -1.0f &&
-        this->target_speed_smooth < 1.0f) {
-      this->target_speed_smooth = 0.0f;
+    this->target_speed_smooth_cnts += tar_k * (this->target_speed_cnts - this->target_speed_smooth_cnts);
+    if (this->target_speed_cnts == 0.0f &&
+        this->target_speed_smooth_cnts > -1.0f &&
+        this->target_speed_smooth_cnts < 1.0f) {
+      this->target_speed_smooth_cnts = 0.0f;
     }
-    v_ref = this->target_speed_smooth;
-    this->angle_err = 0.0f;
+    v_ref_cnts = this->target_speed_smooth_cnts;
+    this->angle_err_deg = 0.0f;
     this->pos_ff_out = 0.0f;
   }
 
-  /* 3. 物理前馈补偿 (静摩擦 d + 速度 C*v_ref + 加速度 M*dv_ref/dt) */
-  float ff = _calc_feedforward(this, v_ref);
+  /* 3. 物理前馈补偿 (静摩擦 d + 速度 C*v_ref_cnts + 加速度 M*dv_ref/dt_s) */
+  float ff = _calc_feedforward(this, v_ref_cnts);
 
   /* 4. 内环：速度控制器 -> 输出占空比 [-1, 1] */
   float out;
   if (this->vel_ctrl->ops->update_ff != NULL) {
-    out = this->vel_ctrl->ops->update_ff(this->vel_ctrl, v_ref, actual_v, ff);
+    out = this->vel_ctrl->ops->update_ff(this->vel_ctrl, v_ref_cnts, actual_v_cnts, ff);
   } else {
-    out = this->vel_ctrl->ops->update(this->vel_ctrl, v_ref, actual_v) + ff;
+    out = this->vel_ctrl->ops->update(this->vel_ctrl, v_ref_cnts, actual_v_cnts) + ff;
   }
-  w->ops->set_power(w, out);
+  w->ops->set_duty_signed(w, out);
 
-  this->v_ref = v_ref;
+  this->v_ref_cnts = v_ref_cnts;
   this->ff_out = ff;
-  this->power_out = out;
+  this->duty_out = out;
 }
 
 static void _ctrl_set_mode(wheel_ctrl_t *this, wheel_ctrl_mode_e mode) {
@@ -208,18 +210,18 @@ static void _ctrl_set_mode(wheel_ctrl_t *this, wheel_ctrl_mode_e mode) {
     if (this->pos_ctrl != NULL && this->pos_ctrl->ops->reset != NULL) {
       this->pos_ctrl->ops->reset(this->pos_ctrl);
     }
-    this->target_speed_smooth = 0.0f;
-    this->prev_v_ref = 0.0f;
+    this->target_speed_smooth_cnts = 0.0f;
+    this->prev_v_ref_cnts = 0.0f;
     this->ff_initialized = false;
     this->prev_target_cnt = 0.0f;
     this->pos_ff_initialized = false;
-    this->v_ref = 0.0f;
-    this->angle_err = 0.0f;
+    this->v_ref_cnts = 0.0f;
+    this->angle_err_deg = 0.0f;
     this->pos_ff_out = 0.0f;
     this->ff_out = 0.0f;
-    this->power_out = 0.0f;
-    if (w->ops != NULL && w->ops->set_power != NULL) {
-      w->ops->set_power(w, 0.0f);
+    this->duty_out = 0.0f;
+    if (w->ops != NULL && w->ops->set_duty_signed != NULL) {
+      w->ops->set_duty_signed(w, 0.0f);
     }
     return;
   }
@@ -232,8 +234,8 @@ static void _ctrl_set_mode(wheel_ctrl_t *this, wheel_ctrl_mode_e mode) {
     if (this->pos_ctrl != NULL && this->pos_ctrl->ops->reset != NULL) {
       this->pos_ctrl->ops->reset(this->pos_ctrl);
     }
-    this->target_speed_smooth = w->ops->get_speed_filtered(w);
-    this->angle_err = 0.0f;
+    this->target_speed_smooth_cnts = w->ops->get_speed_filtered_cnts(w);
+    this->angle_err_deg = 0.0f;
     this->pos_ff_initialized = false;
     this->pos_ff_out = 0.0f;
   } else if (mode == WHEEL_CTRL_MODE_POSITION) {
@@ -250,23 +252,23 @@ static void _ctrl_set_mode(wheel_ctrl_t *this, wheel_ctrl_mode_e mode) {
   }
 }
 
-static void _ctrl_set_target_speed(wheel_ctrl_t *this, float speed_cnts) {
-  this->target_speed = speed_cnts;
+static void _ctrl_set_target_speed_cnts(wheel_ctrl_t *this, float speed_cnts) {
+  this->target_speed_cnts = speed_cnts;
 }
 
-static void _ctrl_set_target_speed_direct(wheel_ctrl_t *this, float speed_cnts) {
-  this->target_speed = speed_cnts;
-  this->target_speed_smooth = speed_cnts;
+static void _ctrl_set_target_speed_direct_cnts(wheel_ctrl_t *this, float speed_cnts) {
+  this->target_speed_cnts = speed_cnts;
+  this->target_speed_smooth_cnts = speed_cnts;
 }
 
 static void _ctrl_set_target_deg(wheel_ctrl_t *this, float deg) {
   this->target_deg = deg;
 }
 
-static void _ctrl_set_max_speed(wheel_ctrl_t *this, float max_speed_cnts) {
+static void _ctrl_set_max_speed_cnts(wheel_ctrl_t *this, float max_speed_cnts) {
   if (this->pos_ctrl != NULL && this->pos_ctrl->ops->set_limits != NULL) {
-    float v_max = _absf(max_speed_cnts);
-    this->pos_ctrl->ops->set_limits(this->pos_ctrl, -v_max, v_max);
+    float limit_cnts = _absf(max_speed_cnts);
+    this->pos_ctrl->ops->set_limits(this->pos_ctrl, -limit_cnts, limit_cnts);
   }
 }
 
@@ -286,10 +288,10 @@ static const wheel_ctrl_ops_t _ctrl_ops = {
   .step = _ctrl_step,
   .reset = _ctrl_reset,
   .set_mode = _ctrl_set_mode,
-  .set_target_speed = _ctrl_set_target_speed,
-  .set_target_speed_direct = _ctrl_set_target_speed_direct,
+  .set_target_speed_cnts = _ctrl_set_target_speed_cnts,
+  .set_target_speed_direct_cnts = _ctrl_set_target_speed_direct_cnts,
   .set_target_deg = _ctrl_set_target_deg,
-  .set_max_speed = _ctrl_set_max_speed,
+  .set_max_speed_cnts = _ctrl_set_max_speed_cnts,
   .set_tar_filter_k = _ctrl_set_tar_filter_k,
   .set_v_filter_k = _ctrl_set_v_filter_k,
 };
@@ -307,7 +309,7 @@ void Dev_Wheel_Base_Init(
 
   this->name = name;
   this->ops = ops;
-  this->power = 0.0f;
+  this->duty_signed = 0.0f;
   this->enabled = false;
   this->ctrl = (wheel_ctrl_t){0};
   this->ctrl.ops = &_ctrl_ops;

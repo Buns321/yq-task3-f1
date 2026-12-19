@@ -10,23 +10,23 @@ static void _update(wheel_base_t *this) {
   self->cfg.henc->ops->update(self->cfg.henc);
 }
 
-static void _set_power(wheel_base_t *this, float power) {
+static void _set_duty_signed(wheel_base_t *this, float duty_signed) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
 
-  if (power > 1.0f) {
-    power = 1.0f;
-  } else if (power < -1.0f) {
-    power = -1.0f;
+  if (duty_signed > 1.0f) {
+    duty_signed = 1.0f;
+  } else if (duty_signed < -1.0f) {
+    duty_signed = -1.0f;
   }
 
-  this->power = power;
+  this->duty_signed = duty_signed;
 
-  if (power > 0.0f) {
+  if (duty_signed > 0.0f) {
     _write_dir(self, GPIO_PIN_SET, GPIO_PIN_RESET);
-    self->cfg.hpwm->ops->set_duty(self->cfg.hpwm, power);
-  } else if (power < 0.0f) {
+    self->cfg.hpwm->ops->set_duty(self->cfg.hpwm, duty_signed);
+  } else if (duty_signed < 0.0f) {
     _write_dir(self, GPIO_PIN_RESET, GPIO_PIN_SET);
-    self->cfg.hpwm->ops->set_duty(self->cfg.hpwm, -power);
+    self->cfg.hpwm->ops->set_duty(self->cfg.hpwm, -duty_signed);
   } else {
     _write_dir(self, GPIO_PIN_RESET, GPIO_PIN_RESET);
     self->cfg.hpwm->ops->set_duty(self->cfg.hpwm, 0.0f);
@@ -35,14 +35,14 @@ static void _set_power(wheel_base_t *this, float power) {
 
 static void _brake(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  this->power = 0.0f;
+  this->duty_signed = 0.0f;
   self->cfg.hpwm->ops->set_duty(self->cfg.hpwm, 0.0f);
   _write_dir(self, GPIO_PIN_SET, GPIO_PIN_SET);
 }
 
 static void _coast(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  this->power = 0.0f;
+  this->duty_signed = 0.0f;
   _write_dir(self, GPIO_PIN_RESET, GPIO_PIN_RESET);
   self->cfg.hpwm->ops->set_duty(self->cfg.hpwm, 0.0f);
 }
@@ -56,23 +56,23 @@ static void _enable(wheel_base_t *this, bool enable) {
   this->enabled = enable;
 }
 
-static float _get_power(wheel_base_t *this) {
-  return this->power;
+static float _get_duty_signed(wheel_base_t *this) {
+  return this->duty_signed;
 }
 
-static uint32_t _get_counter(wheel_base_t *this) {
+static uint32_t _get_counter_cnt(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  return self->cfg.henc->ops->get_counter(self->cfg.henc);
+  return self->cfg.henc->ops->get_counter_cnt(self->cfg.henc);
 }
 
-static int32_t _get_speed(wheel_base_t *this) {
+static int32_t _get_speed_cnts(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  return self->cfg.henc->ops->get_speed(self->cfg.henc);
+  return self->cfg.henc->ops->get_speed_cnts(self->cfg.henc);
 }
 
-static float _get_speed_filtered(wheel_base_t *this) {
+static float _get_speed_filtered_cnts(wheel_base_t *this) {
   wheel_tb6612_t *self = (wheel_tb6612_t *)this;
-  return self->cfg.henc->ops->get_speed_filtered(self->cfg.henc);
+  return self->cfg.henc->ops->get_speed_filtered_cnts(self->cfg.henc);
 }
 
 static int32_t _get_total_cnt(wheel_base_t *this) {
@@ -107,14 +107,14 @@ static void _reset_speed_filter(wheel_base_t *this) {
 
 static const wheel_base_ops_t ops = {
   .update = _update,
-  .set_power = _set_power,
+  .set_duty_signed = _set_duty_signed,
   .brake = _brake,
   .coast = _coast,
   .enable = _enable,
-  .get_power = _get_power,
-  .get_counter = _get_counter,
-  .get_speed = _get_speed,
-  .get_speed_filtered = _get_speed_filtered,
+  .get_duty_signed = _get_duty_signed,
+  .get_counter_cnt = _get_counter_cnt,
+  .get_speed_cnts = _get_speed_cnts,
+  .get_speed_filtered_cnts = _get_speed_filtered_cnts,
   .get_total_cnt = _get_total_cnt,
   .get_angle_deg = _get_angle_deg,
   .get_cnt_per_rev = _get_cnt_per_rev,

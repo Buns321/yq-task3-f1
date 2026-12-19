@@ -15,11 +15,11 @@ static void _update(encoder_dev_t *this) {
 
   int32_t delta;
   if (arr == 0xFFFFFFFFu) {
-    delta = (int32_t)(now_cnt - this->last_counter);
+    delta = (int32_t)(now_cnt - this->last_counter_cnt);
   } else {
     int32_t range = (int32_t)(arr + 1u);
     int32_t half_range = range / 2;
-    delta = (int32_t)now_cnt - (int32_t)this->last_counter;
+    delta = (int32_t)now_cnt - (int32_t)this->last_counter_cnt;
     if (delta > half_range) {
       delta -= range;
     } else if (delta < -half_range) {
@@ -27,22 +27,23 @@ static void _update(encoder_dev_t *this) {
     }
   }
 
-  this->last_counter = now_cnt;
+  this->last_counter_cnt = now_cnt;
   this->total_cnt += delta;
-  this->speed_cnts = (int32_t)(((int64_t)delta * 1000) / (int64_t)dt_ms);
-  this->speed_filtered += this->cfg.speed_filter_k * ((float)this->speed_cnts - this->speed_filtered);
+  /* delta (cnt) / dt (ms) -> cnt/s, 乘 DEV_S_TO_MS 换算同量纲 */
+  this->speed_cnts = (int32_t)(((int64_t)delta * (int64_t)DEV_S_TO_MS) / (int64_t)dt_ms);
+  this->speed_filtered_cnts += this->cfg.speed_filter_k * ((float)this->speed_cnts - this->speed_filtered_cnts);
 }
 
-static uint32_t _get_counter(encoder_dev_t *this) {
+static uint32_t _get_counter_cnt(encoder_dev_t *this) {
   return __HAL_TIM_GET_COUNTER(this->cfg.htim);
 }
 
-static int32_t _get_speed(encoder_dev_t *this) {
+static int32_t _get_speed_cnts(encoder_dev_t *this) {
   return this->speed_cnts;
 }
 
-static float _get_speed_filtered(encoder_dev_t *this) {
-  return this->speed_filtered;
+static float _get_speed_filtered_cnts(encoder_dev_t *this) {
+  return this->speed_filtered_cnts;
 }
 
 static int32_t _get_total_cnt(encoder_dev_t *this) {
@@ -69,14 +70,14 @@ static void _reset_total_cnt(encoder_dev_t *this) {
 }
 
 static void _reset_filter(encoder_dev_t *this) {
-  this->speed_filtered = 0.0f;
+  this->speed_filtered_cnts = 0.0f;
 }
 
 static const encoder_dev_ops_t ops = {
   .update = _update,
-  .get_counter = _get_counter,
-  .get_speed = _get_speed,
-  .get_speed_filtered = _get_speed_filtered,
+  .get_counter_cnt = _get_counter_cnt,
+  .get_speed_cnts = _get_speed_cnts,
+  .get_speed_filtered_cnts = _get_speed_filtered_cnts,
   .get_total_cnt = _get_total_cnt,
   .get_angle_deg = _get_angle_deg,
   .get_cnt_per_rev = _get_cnt_per_rev,
@@ -99,7 +100,7 @@ HAL_StatusTypeDef Dev_Encoder_Init(
   this->cfg.speed_filter_k = _sanitize_filter_k(cfg->speed_filter_k);
   this->ops = &ops;
   this->speed_cnts = 0;
-  this->speed_filtered = 0.0f;
+  this->speed_filtered_cnts = 0.0f;
   this->total_cnt = 0;
 
   HAL_StatusTypeDef status = HAL_TIM_Encoder_Start(this->cfg.htim, this->cfg.channel);
@@ -107,6 +108,6 @@ HAL_StatusTypeDef Dev_Encoder_Init(
     return status;
   }
 
-  this->last_counter = __HAL_TIM_GET_COUNTER(this->cfg.htim);
+  this->last_counter_cnt = __HAL_TIM_GET_COUNTER(this->cfg.htim);
   return HAL_OK;
 }

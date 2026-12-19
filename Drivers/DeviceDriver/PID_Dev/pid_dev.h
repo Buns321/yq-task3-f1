@@ -17,10 +17,10 @@ typedef struct _pid_cfg_t {
   float kp;                 /* 比例系数 Kp */
   float ki;                 /* 积分系数 Ki */
   float kd;                 /* 微分系数 Kd */
-  float dt;                 /* 采样控制周期 Ts (单位: s, 必须 > 0) */
+  float dt_ms;              /* 采样控制周期 Ts (单位: ms, 必须 > 0) */
 
-  float out_min;            /* 总输出下限 (如 -1.0f 或 -v_max) */
-  float out_max;            /* 总输出上限 (如  1.0f 或  v_max) */
+  float out_min;            /* 总输出下限 (如 -1.0f 或 -v_max_cnts) */
+  float out_max;            /* 总输出上限 (如  1.0f 或  v_max_cnts) */
 
   /* 可选改进项 (默认填 0 / false 即关闭) */
   float i_limit;            /* 积分项幅值限幅 I_max (<= 0 表示不单独限制, 位置式生效) */
@@ -61,7 +61,7 @@ struct _pid_dev_ops_t {
   float (*update_ff)(pid_dev_t *this, float target, float measure, float ff);
   void (*reset)(pid_dev_t *this);
   void (*set_limits)(pid_dev_t *this, float out_min, float out_max);
-  void (*set_dt)(pid_dev_t *this, float dt);
+  void (*set_dt_ms)(pid_dev_t *this, float dt_ms);
   void (*set_gains)(pid_dev_t *this, float kp, float ki, float kd);
 };
 

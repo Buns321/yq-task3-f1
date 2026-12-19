@@ -1,8 +1,8 @@
 #include "pwm_dev.h"
 
-static uint32_t _max_compare(const pwm_dev_t *this) {
-  uint32_t arr = __HAL_TIM_GET_AUTORELOAD(this->cfg.htim);
-  return (arr < 0xFFFFu) ? (arr + 1u) : arr;
+static uint32_t _max_compare_cnt(const pwm_dev_t *this) {
+  uint32_t arr_cnt = __HAL_TIM_GET_AUTORELOAD(this->cfg.htim);
+  return (arr_cnt < 0xFFFFu) ? (arr_cnt + 1u) : arr_cnt;
 }
 
 static HAL_StatusTypeDef _start(pwm_dev_t *this) {
@@ -21,14 +21,14 @@ static HAL_StatusTypeDef _stop(pwm_dev_t *this) {
   return status;
 }
 
-static void _set_compare(pwm_dev_t *this, uint32_t compare) {
-  uint32_t max_ccr = _max_compare(this);
-  if (compare > max_ccr) {
-    compare = max_ccr;
+static void _set_compare_cnt(pwm_dev_t *this, uint32_t compare_cnt) {
+  uint32_t max_ccr_cnt = _max_compare_cnt(this);
+  if (compare_cnt > max_ccr_cnt) {
+    compare_cnt = max_ccr_cnt;
   }
-  this->compare = compare;
-  this->duty = (max_ccr > 0u) ? ((float)compare / (float)max_ccr) : 0.0f;
-  __HAL_TIM_SET_COMPARE(this->cfg.htim, this->cfg.channel, compare);
+  this->compare_cnt = compare_cnt;
+  this->duty = (max_ccr_cnt > 0u) ? ((float)compare_cnt / (float)max_ccr_cnt) : 0.0f;
+  __HAL_TIM_SET_COMPARE(this->cfg.htim, this->cfg.channel, compare_cnt);
 }
 
 static void _set_duty(pwm_dev_t *this, float duty) {
@@ -37,21 +37,21 @@ static void _set_duty(pwm_dev_t *this, float duty) {
   } else if (duty > 1.0f) {
     duty = 1.0f;
   }
-  uint32_t max_ccr = _max_compare(this);
-  uint32_t compare = (uint32_t)(duty * (float)max_ccr + 0.5f);
-  if (compare > max_ccr) {
-    compare = max_ccr;
+  uint32_t max_ccr_cnt = _max_compare_cnt(this);
+  uint32_t compare_cnt = (uint32_t)(duty * (float)max_ccr_cnt + 0.5f);
+  if (compare_cnt > max_ccr_cnt) {
+    compare_cnt = max_ccr_cnt;
   }
   this->duty = duty;
-  this->compare = compare;
-  __HAL_TIM_SET_COMPARE(this->cfg.htim, this->cfg.channel, compare);
+  this->compare_cnt = compare_cnt;
+  __HAL_TIM_SET_COMPARE(this->cfg.htim, this->cfg.channel, compare_cnt);
 }
 
 static float _get_duty(pwm_dev_t *this) {
   return this->duty;
 }
 
-static uint32_t _get_period(pwm_dev_t *this) {
+static uint32_t _get_period_cnt(pwm_dev_t *this) {
   return __HAL_TIM_GET_AUTORELOAD(this->cfg.htim);
 }
 
@@ -59,9 +59,9 @@ static const pwm_dev_ops_t ops = {
   .start = _start,
   .stop = _stop,
   .set_duty = _set_duty,
-  .set_compare = _set_compare,
+  .set_compare_cnt = _set_compare_cnt,
   .get_duty = _get_duty,
-  .get_period = _get_period,
+  .get_period_cnt = _get_period_cnt,
 };
 
 HAL_StatusTypeDef Dev_PWM_Init(pwm_dev_t *this, const char *name, const pwm_cfg_t *cfg) {
@@ -72,7 +72,7 @@ HAL_StatusTypeDef Dev_PWM_Init(pwm_dev_t *this, const char *name, const pwm_cfg_
   this->name = name;
   this->cfg = *cfg;
   this->ops = &ops;
-  this->compare = 0u;
+  this->compare_cnt = 0u;
   this->duty = 0.0f;
   this->started = false;
 
