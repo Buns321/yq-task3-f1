@@ -54,7 +54,7 @@
 /* USER CODE BEGIN PV */
 
 // 统一控制周期与电机模型常量
-/* 电机开环模型常量 (时间统一 ms, 参与公式时用 DEV_MS_TO_S 换算) */
+/* 电机开环模型常量 */
 #define MOTOR_C_DUTY_PER_CNTS   1.0127e-4f  /* 黏滞/反电动势系数 C (duty/(cnt/s)) */
 #define MOTOR_D_DUTY            0.0220f     /* 库仑静摩擦死区 d (duty) */
 #define MOTOR_TAU_MS            90.6f       /* 开环一阶时间常数 tau (ms) */
@@ -195,7 +195,7 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static void update_pid_design(bool force) {
+static void update_pid_design() {
   static bool inited = false;
   static pid_design_t last_design;
   static wheel_ctrl_mode_e last_mode;
@@ -204,7 +204,7 @@ static void update_pid_design(bool force) {
   const struct _pid_design_spec_t *s = &wel.design.spec;
   wheel_ctrl_mode_e cur_mode = wel.dev.base.ctrl.mode;
 
-  if (!force && inited) {
+  if (inited) {
     const struct _pid_design_fixed_t *lf = &last_design.fixed;
     const struct _pid_design_spec_t *ls = &last_design.spec;
 
@@ -392,7 +392,7 @@ static void init_devs(void) {
   Dev_PWM_Init(&wel.pwm, "wel_pwm", &wel_pwm_cfg);
   Dev_Encoder_Init(&wel.enc, "wel_enc", &wel_enc_cfg);
   Dev_Wheel_TB6612_Init(&wel.dev, "main_wel", &wel_cfg);
-  update_pid_design(true);
+  update_pid_design();
   Dev_RTT_Init(&comm.rtt, "rtt_jf", &rtt_cfg);
   Dev_JustFloat_Comm_Init(&comm.jf, "vofa", &jf_cfg);
 
@@ -494,45 +494,10 @@ static void update_ref_gen(void) {
 //                           0x04 = reset_angle,
 //                           0x0F = reset_all
 //------------------------------------------------------------------------------
-// 0x10~0x1F 模型整定:       0x10 = alpha_v_per_s,
+// 0x10~0x1F pid_design_t.spec 在线整定:
+//                           0x10 = alpha_v_per_s,
 //                           0x11 = zeta,
-//                           0x12 = t_v_ms (ms)
-//------------------------------------------------------------------------------
-// 0x20~0x2F 速度环 pid_v:   0x20 = kp,
-//                           0x21 = ki,
-//                           0x22 = kd,
-//                           0x23 = mode (0:POS, 1:INC),
-//                           0x24 = i_limit,
-//                           0x25 = i_sep,
-//                           0x26 = deadband,
-//                           0x27 = d_beta,
-//                           0x28 = du_max,
-//                           0x29 = d_on_meas,
-//                           0x2A = anti_windup
-//------------------------------------------------------------------------------
-// 0x30~0x3F 位置环 pid_x:   0x30 = kp,
-//                           0x31 = ki,
-//                           0x32 = kd,
-//                           0x33 = mode (0:POS, 1:INC),
-//                           0x34 = i_limit,
-//                           0x35 = i_sep,
-//                           0x36 = deadband,
-//                           0x37 = d_beta,
-//                           0x38 = du_max,
-//                           0x39 = d_on_meas,
-//                           0x3A = anti_windup
-//------------------------------------------------------------------------------
-// 0x40~0x4F 滤波:           0x40 = tar_filter_k,
-//                           0x41 = v_filter_k,
-//                           0x42 = pos_vff_filter_k
-//------------------------------------------------------------------------------
-// 0x50~0x5F 前馈:           0x50 = deadzone_ff_duty,
-//                           0x51 = ff_ramp_speed_cnts,
-//                           0x52 = vel_ff_duty_per_cnts,
-//                           0x53 = acc_ff_duty_per_cnts2,
-//                           0x54 = acc_ff_limit_duty,
-//                           0x55 = pos_vff_k,
-//                           0x56 = pos_vff_limit_cnts
+//                           0x12 = t_v_ms (ms, <=0 自动)
 //------------------------------------------------------------------------------
 // 0x60~0x6F 位置跟随信号源: 0x60 = ref_mode (0:MANUAL, 1:RAMP, 2:SINE),
 //                           0x61 = amp_deg,
@@ -640,7 +605,13 @@ static void poll_rtt_cmd(void) {
               wel.vel_ref.freq_hz = 0.5f;
               wel.vel_ref.ramp_acc_cnts_per_s2 = 4000.0f;
               wel.design = default_pid_design;
+              // tar/v 滤波系数由 update_pid_design() 根据 design 自动求解；
+              // 若 design 已等于默认值，函数会提前返回，因此保留当前值不被初值覆盖。
+              float tar_filter_k = wel.dev.base.ctrl.cfg.tar_filter_k;
+              float v_filter_k = wel.dev.base.ctrl.cfg.v_filter_k;
               wel.dev.base.ctrl.cfg = wel.dev.cfg.ctrl_cfg;
+              wel.dev.base.ctrl.cfg.tar_filter_k = tar_filter_k;
+              wel.dev.base.ctrl.cfg.v_filter_k = v_filter_k;
               wel.pid_v.cfg.mode = PID_MODE_POSITION;
               wel.pid_v.cfg.kd = 0.0f;
               wel.pid_v.cfg.i_limit = 0.0f;
@@ -658,22 +629,22 @@ static void poll_rtt_cmd(void) {
               wel.pid_x.cfg.du_max = 0.0f;
               wel.pid_x.cfg.d_on_measurement = false;
               wel.pid_x.cfg.anti_windup = true;
-              update_pid_design(true);
+              update_pid_design();
               wel.dev.base.ctrl.ops->reset(&wel.dev.base.ctrl);
               break;
 
-            /* ---------- 0x10~0x1F: 模型极点配置 ---------- */
-            case 0x10u:                                  // 0x10 -> set alpha_v_per_s
+            /* ---------- 0x10~0x1F: pid_design_t (spec + fixed) ---------- */
+            case 0x10u:                                  // 0x10 -> spec.alpha_v_per_s
               if (val < 1.0f) val = 1.0f;
               if (val > 100.0f) val = 100.0f;
               wel.design.spec.alpha_v_per_s = val;
               break;
-            case 0x11u:                                  // 0x11 -> set zeta
+            case 0x11u:                                  // 0x11 -> spec.zeta
               if (val < 0.5f) val = 0.5f;
               if (val > 3.0f) val = 3.0f;
               wel.design.spec.zeta = val;
               break;
-            case 0x12u:                                  // 0x12 -> set t_v_ms (ms, <= 0 自动计算)
+            case 0x12u:                                  // 0x12 -> spec.t_v_ms (ms, <= 0 自动计算)
               if (val <= 0.0f) {
                 val = 0.0f;
               } else {
@@ -682,165 +653,6 @@ static void poll_rtt_cmd(void) {
               }
               wel.design.spec.t_v_ms = val;
               break;
-
-            /* ---------- 0x20~0x2F: 速度环 pid_v ---------- */
-            case 0x20u:                                  // 0x20 -> pid_v.kp
-              if (val < 0.0f) val = 0.0f;
-              if (val > 0.05f) val = 0.05f;
-              wel.pid_v.ops->set_gains(&wel.pid_v, val, wel.pid_v.cfg.ki, wel.pid_v.cfg.kd);
-              break;
-            case 0x21u:                                  // 0x21 -> pid_v.ki
-              if (val < 0.0f) val = 0.0f;
-              if (val > 0.5f) val = 0.5f;
-              wel.pid_v.ops->set_gains(&wel.pid_v, wel.pid_v.cfg.kp, val, wel.pid_v.cfg.kd);
-              break;
-            case 0x22u:                                  // 0x22 -> pid_v.kd
-              if (val < 0.0f) val = 0.0f;
-              if (val > 0.01f) val = 0.01f;
-              wel.pid_v.ops->set_gains(&wel.pid_v, wel.pid_v.cfg.kp, wel.pid_v.cfg.ki, val);
-              break;
-            case 0x23u:                                  // 0x23 -> pid_v.mode (0=POS, 1=INC)
-              wel.pid_v.cfg.mode = (val >= 0.5f) ? PID_MODE_INCREMENTAL : PID_MODE_POSITION;
-              wel.pid_v.ops->reset(&wel.pid_v);
-              break;
-            case 0x24u:                                  // 0x24 -> pid_v.i_limit
-              if (val < 0.0f) val = 0.0f;
-              if (val > 2.0f) val = 2.0f;
-              wel.pid_v.cfg.i_limit = val;
-              break;
-            case 0x25u:                                  // 0x25 -> pid_v.i_sep_threshold
-              if (val < 0.0f) val = 0.0f;
-              if (val > 10000.0f) val = 10000.0f;
-              wel.pid_v.cfg.i_sep_threshold = val;
-              break;
-            case 0x26u:                                  // 0x26 -> pid_v.deadband
-              if (val < 0.0f) val = 0.0f;
-              if (val > 500.0f) val = 500.0f;
-              wel.pid_v.cfg.deadband = val;
-              break;
-            case 0x27u:                                  // 0x27 -> pid_v.d_filter_beta
-              if (val < 0.0f) val = 0.0f;
-              if (val > 0.99f) val = 0.99f;
-              wel.pid_v.cfg.d_filter_beta = val;
-              break;
-            case 0x28u:                                  // 0x28 -> pid_v.du_max
-              if (val < 0.0f) val = 0.0f;
-              if (val > 2.0f) val = 2.0f;
-              wel.pid_v.cfg.du_max = val;
-              break;
-            case 0x29u:                                  // 0x29 -> pid_v.d_on_measurement
-              wel.pid_v.cfg.d_on_measurement = (val >= 0.5f);
-              break;
-            case 0x2Au:                                  // 0x2A -> pid_v.anti_windup
-              wel.pid_v.cfg.anti_windup = (val >= 0.5f);
-              break;
-
-            /* ---------- 0x30~0x3F: 位置环 pid_x ---------- */
-            case 0x30u:                                  // 0x30 -> pid_x.kp
-              if (val < 0.0f) val = 0.0f;
-              if (val > 100.0f) val = 100.0f;
-              wel.pid_x.ops->set_gains(&wel.pid_x, val, wel.pid_x.cfg.ki, wel.pid_x.cfg.kd);
-              break;
-            case 0x31u:                                  // 0x31 -> pid_x.ki
-              if (val < 0.0f) val = 0.0f;
-              if (val > 50.0f) val = 50.0f;
-              wel.pid_x.ops->set_gains(&wel.pid_x, wel.pid_x.cfg.kp, val, wel.pid_x.cfg.kd);
-              break;
-            case 0x32u:                                  // 0x32 -> pid_x.kd
-              if (val < 0.0f) val = 0.0f;
-              if (val > 10.0f) val = 10.0f;
-              wel.pid_x.ops->set_gains(&wel.pid_x, wel.pid_x.cfg.kp, wel.pid_x.cfg.ki, val);
-              break;
-            case 0x33u:                                  // 0x33 -> pid_x.mode (0=POS, 1=INC)
-              wel.pid_x.cfg.mode = (val >= 0.5f) ? PID_MODE_INCREMENTAL : PID_MODE_POSITION;
-              wel.pid_x.ops->reset(&wel.pid_x);
-              break;
-            case 0x34u:                                  // 0x34 -> pid_x.i_limit
-              if (val < 0.0f) val = 0.0f;
-              if (val > 10000.0f) val = 10000.0f;
-              wel.pid_x.cfg.i_limit = val;
-              break;
-            case 0x35u:                                  // 0x35 -> pid_x.i_sep_threshold
-              if (val < 0.0f) val = 0.0f;
-              if (val > 50000.0f) val = 50000.0f;
-              wel.pid_x.cfg.i_sep_threshold = val;
-              break;
-            case 0x36u:                                  // 0x36 -> pid_x.deadband
-              if (val < 0.0f) val = 0.0f;
-              if (val > 100.0f) val = 100.0f;
-              wel.pid_x.cfg.deadband = val;
-              break;
-            case 0x37u:                                  // 0x37 -> pid_x.d_filter_beta
-              if (val < 0.0f) val = 0.0f;
-              if (val > 0.99f) val = 0.99f;
-              wel.pid_x.cfg.d_filter_beta = val;
-              break;
-            case 0x38u:                                  // 0x38 -> pid_x.du_max
-              if (val < 0.0f) val = 0.0f;
-              if (val > 10000.0f) val = 10000.0f;
-              wel.pid_x.cfg.du_max = val;
-              break;
-            case 0x39u:                                  // 0x39 -> pid_x.d_on_measurement
-              wel.pid_x.cfg.d_on_measurement = (val >= 0.5f);
-              break;
-            case 0x3Au:                                  // 0x3A -> pid_x.anti_windup
-              wel.pid_x.cfg.anti_windup = (val >= 0.5f);
-              break;
-
-            /* ---------- 0x40~0x4F: 滤波 ---------- */
-            case 0x40u:                                  // 0x40 -> set tar_filter_k
-              if (val < 0.01f) val = 0.01f;
-              if (val > 1.0f) val = 1.0f;
-              wel.dev.base.ctrl.ops->set_tar_filter_k(&wel.dev.base.ctrl, val);
-              break;
-            case 0x41u:                                  // 0x41 -> set v_filter_k
-              if (val < 0.05f) val = 0.05f;
-              if (val > 1.0f) val = 1.0f;
-              wel.dev.base.ctrl.ops->set_v_filter_k(&wel.dev.base.ctrl, val);
-              break;
-            case 0x42u:                                  // 0x42 -> set pos_vff_filter_k
-              if (val < 0.05f) val = 0.05f;
-              if (val > 1.0f) val = 1.0f;
-              wel.dev.base.ctrl.cfg.pos_vff_filter_k = val;
-              break;
-
-            /* ---------- 0x50~0x5F: 前馈 ---------- */
-            case 0x50u:                                  // 0x50 -> set deadzone_ff_duty
-              if (val < 0.0f) val = 0.0f;
-              if (val > 0.3f) val = 0.3f;
-              wel.dev.base.ctrl.cfg.deadzone_ff_duty = val;
-              break;
-            case 0x51u:                                  // 0x51 -> set ff_ramp_speed_cnts
-              if (val < 0.0f) val = 0.0f;
-              if (val > 500.0f) val = 500.0f;
-              wel.dev.base.ctrl.cfg.ff_ramp_speed_cnts = val;
-              break;
-            case 0x52u:                                  // 0x52 -> set vel_ff_duty_per_cnts
-              if (val < 0.0f) val = 0.0f;
-              if (val > 0.001f) val = 0.001f;
-              wel.dev.base.ctrl.cfg.vel_ff_duty_per_cnts = val;
-              break;
-            case 0x53u:                                  // 0x53 -> set acc_ff_duty_per_cnts2
-              if (val < 0.0f) val = 0.0f;
-              if (val > 0.001f) val = 0.001f;
-              wel.dev.base.ctrl.cfg.acc_ff_duty_per_cnts2 = val;
-              break;
-            case 0x54u:                                  // 0x54 -> set acc_ff_limit_duty
-              if (val < 0.0f) val = 0.0f;
-              if (val > 1.0f) val = 1.0f;
-              wel.dev.base.ctrl.cfg.acc_ff_limit_duty = val;
-              break;
-            case 0x55u:                                  // 0x55 -> set pos_vff_k
-              if (val < 0.0f) val = 0.0f;
-              if (val > 2.0f) val = 2.0f;
-              wel.dev.base.ctrl.cfg.pos_vff_k = val;
-              break;
-            case 0x56u:                                  // 0x56 -> set pos_vff_limit_cnts (cnt/s)
-              if (val < 0.0f) val = 0.0f;
-              if (val > 10000.0f) val = 10000.0f;
-              wel.dev.base.ctrl.cfg.pos_vff_limit_cnts = val;
-              break;
-
             /* ---------- 0x60~0x6F: 位置跟随信号源 ---------- */
             case 0x60u: // 0x60 -> ref_mode (0=MANUAL, 1=RAMP, 2=SINE)
               if (val < 0.5f) {
@@ -1050,7 +862,7 @@ int main(void)
         }
       } else {
         poll_rtt_cmd();
-        update_pid_design(false);
+        update_pid_design();
         update_ref_gen();
         wel.dev.base.ctrl.ops->step(&wel.dev.base.ctrl);
         comm.jf.ops->send(&comm.jf, (const float[]){
