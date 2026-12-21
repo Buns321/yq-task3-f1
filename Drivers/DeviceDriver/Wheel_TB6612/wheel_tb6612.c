@@ -144,13 +144,7 @@ HAL_StatusTypeDef Dev_Wheel_TB6612_Init(
     return status;
   }
 
-  status = Dev_Wheel_Base_Init(
-    &this->base,
-    name,
-    &ops,
-    cfg->vel_pid_cfg,
-    cfg->pos_pid_cfg,
-    (cfg->vel_pid_cfg != NULL) ? cfg->ctrl_cfg : NULL);
+  status = Dev_Wheel_Base_Init(&this->base, name, &ops);
   if (status != HAL_OK) {
     return status;
   }

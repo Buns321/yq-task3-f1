@@ -20,9 +20,6 @@ typedef struct _wheel_tb6612_cfg_t {
   pwm_cfg_t pwm_cfg;
   encoder_cfg_t enc_cfg;
   wheel_tb6612_pins_t pins;
-  const pid_cfg_t *vel_pid_cfg;     /* 速度内环 PID 配置 (可选，NULL 则仅开环) */
-  const pid_cfg_t *pos_pid_cfg;     /* 位置外环 PID 配置 (可选，NULL 则仅单速度环) */
-  const wheel_ctrl_cfg_t *ctrl_cfg; /* 闭环配置 (vel_pid_cfg != NULL 时生效) */
 } wheel_tb6612_cfg_t;
 
 typedef struct _wheel_tb6612_t {
