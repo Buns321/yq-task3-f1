@@ -61,11 +61,11 @@ static float _calc_feedforward(wheel_ctrl_t *this, float v_ref_cnts) {
 static void _ctrl_reset(wheel_ctrl_t *this) {
   wheel_base_t *w = _ctrl_owner(this);
 
-  if (this->vel_ctrl != NULL && this->vel_ctrl->ops->reset != NULL) {
-    this->vel_ctrl->ops->reset(this->vel_ctrl);
+  if (this->has_vel_ctrl && this->vel_ctrl.ops->reset != NULL) {
+    this->vel_ctrl.ops->reset(&this->vel_ctrl);
   }
-  if (this->pos_ctrl != NULL && this->pos_ctrl->ops->reset != NULL) {
-    this->pos_ctrl->ops->reset(this->pos_ctrl);
+  if (this->has_pos_ctrl && this->pos_ctrl.ops->reset != NULL) {
+    this->pos_ctrl.ops->reset(&this->pos_ctrl);
   }
   if (w->ops != NULL && w->ops->reset_speed_filter != NULL) {
     w->ops->reset_speed_filter(w);
@@ -112,7 +112,7 @@ static void _ctrl_step(wheel_ctrl_t *this) {
   this->actual_cnt = actual_cnt;
   this->actual_deg = actual_deg;
 
-  if (this->mode == WHEEL_CTRL_MODE_IDLE || this->vel_ctrl == NULL) {
+  if (this->mode == WHEEL_CTRL_MODE_IDLE || !this->has_vel_ctrl) {
     this->v_ref_cnts = 0.0f;
     this->angle_err_deg = 0.0f;
     this->pos_ff_out = 0.0f;
@@ -125,7 +125,7 @@ static void _ctrl_step(wheel_ctrl_t *this) {
   float tar_k = this->cfg.tar_filter_k;
   float v_ref_cnts = 0.0f;
 
-  if (this->mode == WHEEL_CTRL_MODE_POSITION && this->pos_ctrl != NULL) {
+  if (this->mode == WHEEL_CTRL_MODE_POSITION && this->has_pos_ctrl) {
     /* 2a. 外环：角度目标平滑 -> 换算脉冲 -> 指令速度前馈 + 位置控制器 -> 期望速度 (cnt/s) */
     this->target_deg_smooth += tar_k * (this->target_deg - this->target_deg_smooth);
 
@@ -151,10 +151,10 @@ static void _ctrl_step(wheel_ctrl_t *this) {
     this->prev_target_cnt = target_cnt;
     this->pos_ff_out = pos_vff;
 
-    if (this->pos_ctrl->ops->update_ff != NULL) {
-      v_ref_cnts = this->pos_ctrl->ops->update_ff(this->pos_ctrl, target_cnt, actual_cnt, pos_vff);
+    if (this->pos_ctrl.ops->update_ff != NULL) {
+      v_ref_cnts = this->pos_ctrl.ops->update_ff(&this->pos_ctrl, target_cnt, actual_cnt, pos_vff);
     } else {
-      v_ref_cnts = this->pos_ctrl->ops->update(this->pos_ctrl, target_cnt, actual_cnt) + pos_vff;
+      v_ref_cnts = this->pos_ctrl.ops->update(&this->pos_ctrl, target_cnt, actual_cnt) + pos_vff;
     }
     this->angle_err_deg = this->target_deg_smooth - actual_deg;
   } else {
@@ -175,10 +175,10 @@ static void _ctrl_step(wheel_ctrl_t *this) {
 
   /* 4. 内环：速度控制器 -> 输出占空比 [-1, 1] */
   float out;
-  if (this->vel_ctrl->ops->update_ff != NULL) {
-    out = this->vel_ctrl->ops->update_ff(this->vel_ctrl, v_ref_cnts, actual_v_cnts, ff);
+  if (this->vel_ctrl.ops->update_ff != NULL) {
+    out = this->vel_ctrl.ops->update_ff(&this->vel_ctrl, v_ref_cnts, actual_v_cnts, ff);
   } else {
-    out = this->vel_ctrl->ops->update(this->vel_ctrl, v_ref_cnts, actual_v_cnts) + ff;
+    out = this->vel_ctrl.ops->update(&this->vel_ctrl, v_ref_cnts, actual_v_cnts) + ff;
   }
   w->ops->set_duty_signed(w, out);
 
@@ -193,10 +193,10 @@ static void _ctrl_set_mode(wheel_ctrl_t *this, wheel_ctrl_mode_e mode) {
   if (mode == this->mode) {
     return;
   }
-  if (mode != WHEEL_CTRL_MODE_IDLE && this->vel_ctrl == NULL) {
+  if (mode != WHEEL_CTRL_MODE_IDLE && !this->has_vel_ctrl) {
     return;
   }
-  if (mode == WHEEL_CTRL_MODE_POSITION && this->pos_ctrl == NULL) {
+  if (mode == WHEEL_CTRL_MODE_POSITION && !this->has_pos_ctrl) {
     return;
   }
 
@@ -204,11 +204,11 @@ static void _ctrl_set_mode(wheel_ctrl_t *this, wheel_ctrl_mode_e mode) {
   this->mode = mode;
 
   if (mode == WHEEL_CTRL_MODE_IDLE) {
-    if (this->vel_ctrl != NULL && this->vel_ctrl->ops->reset != NULL) {
-      this->vel_ctrl->ops->reset(this->vel_ctrl);
+    if (this->has_vel_ctrl && this->vel_ctrl.ops->reset != NULL) {
+      this->vel_ctrl.ops->reset(&this->vel_ctrl);
     }
-    if (this->pos_ctrl != NULL && this->pos_ctrl->ops->reset != NULL) {
-      this->pos_ctrl->ops->reset(this->pos_ctrl);
+    if (this->has_pos_ctrl && this->pos_ctrl.ops->reset != NULL) {
+      this->pos_ctrl.ops->reset(&this->pos_ctrl);
     }
     this->target_speed_smooth_cnts = 0.0f;
     this->prev_v_ref_cnts = 0.0f;
@@ -226,13 +226,13 @@ static void _ctrl_set_mode(wheel_ctrl_t *this, wheel_ctrl_mode_e mode) {
     return;
   }
 
-  if (prev_mode == WHEEL_CTRL_MODE_IDLE && this->vel_ctrl->ops->reset != NULL) {
-    this->vel_ctrl->ops->reset(this->vel_ctrl);
+  if (prev_mode == WHEEL_CTRL_MODE_IDLE && this->vel_ctrl.ops->reset != NULL) {
+    this->vel_ctrl.ops->reset(&this->vel_ctrl);
   }
 
   if (mode == WHEEL_CTRL_MODE_SPEED) {
-    if (this->pos_ctrl != NULL && this->pos_ctrl->ops->reset != NULL) {
-      this->pos_ctrl->ops->reset(this->pos_ctrl);
+    if (this->has_pos_ctrl && this->pos_ctrl.ops->reset != NULL) {
+      this->pos_ctrl.ops->reset(&this->pos_ctrl);
     }
     this->target_speed_smooth_cnts = w->ops->get_speed_filtered_cnts(w);
     this->angle_err_deg = 0.0f;
@@ -246,8 +246,8 @@ static void _ctrl_set_mode(wheel_ctrl_t *this, wheel_ctrl_mode_e mode) {
     this->target_deg_smooth = cur_deg;
     this->pos_ff_initialized = false;
     this->pos_ff_out = 0.0f;
-    if (this->pos_ctrl->ops->reset != NULL) {
-      this->pos_ctrl->ops->reset(this->pos_ctrl);
+    if (this->pos_ctrl.ops->reset != NULL) {
+      this->pos_ctrl.ops->reset(&this->pos_ctrl);
     }
   }
 }
@@ -266,9 +266,9 @@ static void _ctrl_set_target_deg(wheel_ctrl_t *this, float deg) {
 }
 
 static void _ctrl_set_max_speed_cnts(wheel_ctrl_t *this, float max_speed_cnts) {
-  if (this->pos_ctrl != NULL && this->pos_ctrl->ops->set_limits != NULL) {
+  if (this->has_pos_ctrl && this->pos_ctrl.ops->set_limits != NULL) {
     float limit_cnts = _absf(max_speed_cnts);
-    this->pos_ctrl->ops->set_limits(this->pos_ctrl, -limit_cnts, limit_cnts);
+    this->pos_ctrl.ops->set_limits(&this->pos_ctrl, -limit_cnts, limit_cnts);
   }
 }
 
@@ -278,9 +278,8 @@ static void _ctrl_set_tar_filter_k(wheel_ctrl_t *this, float k) {
 
 static void _ctrl_set_v_filter_k(wheel_ctrl_t *this, float k) {
   wheel_base_t *w = _ctrl_owner(this);
-  this->cfg.v_filter_k = _sanitize_filter_k(k);
   if (w->ops != NULL && w->ops->set_speed_filter_k != NULL) {
-    w->ops->set_speed_filter_k(w, this->cfg.v_filter_k);
+    w->ops->set_speed_filter_k(w, _sanitize_filter_k(k));
   }
 }
 
@@ -296,15 +295,15 @@ static const wheel_ctrl_ops_t _ctrl_ops = {
   .set_v_filter_k = _ctrl_set_v_filter_k,
 };
 
-void Dev_Wheel_Base_Init(
+HAL_StatusTypeDef Dev_Wheel_Base_Init(
   wheel_base_t *this,
   const char *name,
   const wheel_base_ops_t *ops,
-  pid_dev_t *vel_ctrl,
-  pid_dev_t *pos_ctrl,
+  const pid_cfg_t *vel_pid_cfg,
+  const pid_cfg_t *pos_pid_cfg,
   const wheel_ctrl_cfg_t *ctrl_cfg) {
   if (this == NULL) {
-    return;
+    return HAL_ERROR;
   }
 
   this->name = name;
@@ -315,22 +314,28 @@ void Dev_Wheel_Base_Init(
   this->ctrl.ops = &_ctrl_ops;
   this->ctrl.mode = WHEEL_CTRL_MODE_IDLE;
   this->ctrl.cfg.tar_filter_k = 1.0f;
-  this->ctrl.cfg.v_filter_k = 1.0f;
 
-  if (vel_ctrl != NULL && vel_ctrl->ops != NULL && vel_ctrl->ops->update != NULL && ctrl_cfg != NULL) {
+  if (vel_pid_cfg != NULL && ctrl_cfg != NULL) {
     wheel_ctrl_t *c = &this->ctrl;
-    c->vel_ctrl = vel_ctrl;
-    if (pos_ctrl != NULL && pos_ctrl->ops != NULL && pos_ctrl->ops->update != NULL) {
-      c->pos_ctrl = pos_ctrl;
+    HAL_StatusTypeDef status = Dev_PID_Init(&c->vel_ctrl, "pid_v", vel_pid_cfg);
+    if (status != HAL_OK) {
+      return status;
     }
+    c->has_vel_ctrl = true;
+
+    if (pos_pid_cfg != NULL) {
+      status = Dev_PID_Init(&c->pos_ctrl, "pid_x", pos_pid_cfg);
+      if (status != HAL_OK) {
+        return status;
+      }
+      c->has_pos_ctrl = true;
+    }
+
     c->cfg = *ctrl_cfg;
     c->cfg.pos_vff_filter_k = _sanitize_filter_k(ctrl_cfg->pos_vff_filter_k);
     c->cfg.tar_filter_k = _sanitize_filter_k(ctrl_cfg->tar_filter_k);
-    c->cfg.v_filter_k = _sanitize_filter_k(ctrl_cfg->v_filter_k);
-
-    if (this->ops != NULL && this->ops->set_speed_filter_k != NULL) {
-      this->ops->set_speed_filter_k(this, c->cfg.v_filter_k);
-    }
     _ctrl_reset(c);
   }
+
+  return HAL_OK;
 }

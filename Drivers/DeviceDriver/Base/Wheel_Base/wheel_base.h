@@ -30,14 +30,15 @@ typedef struct _wheel_ctrl_cfg_t {
   float deadzone_ff_duty;         /* 静摩擦前馈幅值 d (duty, <= 0 关闭) */
   float ff_ramp_speed_cnts;       /* 零速附近静摩擦前馈线性过渡阈值 (cnt/s, <= 0 退化为符号函数) */
   float tar_filter_k;             /* 目标值一阶平滑系数 (无量纲, (0, 1]) */
-  float v_filter_k;               /* 速度反馈一阶低通系数 (无量纲, (0, 1]) */
 } wheel_ctrl_cfg_t;
 
 struct _wheel_ctrl_t {
   wheel_ctrl_cfg_t cfg;
   const wheel_ctrl_ops_t *ops;
-  pid_dev_t *vel_ctrl;
-  pid_dev_t *pos_ctrl;
+  pid_dev_t vel_ctrl;             /* 速度内环 PID (值嵌入) */
+  pid_dev_t pos_ctrl;             /* 位置外环 PID (值嵌入) */
+  bool has_vel_ctrl;
+  bool has_pos_ctrl;
   wheel_ctrl_mode_e mode;
 
   /* 目标设定值与内部平滑状态 */
@@ -99,12 +100,12 @@ struct _wheel_ctrl_ops_t {
   void (*set_v_filter_k)(wheel_ctrl_t *this, float k);
 };
 
-void Dev_Wheel_Base_Init(
+HAL_StatusTypeDef Dev_Wheel_Base_Init(
   wheel_base_t *this,
   const char *name,
   const wheel_base_ops_t *ops,
-  pid_dev_t *vel_ctrl,
-  pid_dev_t *pos_ctrl,
+  const pid_cfg_t *vel_pid_cfg,
+  const pid_cfg_t *pos_pid_cfg,
   const wheel_ctrl_cfg_t *ctrl_cfg);
 
 #endif // WHEEL_BASE_H
