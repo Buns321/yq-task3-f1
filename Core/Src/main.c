@@ -49,10 +49,10 @@
 /* USER CODE BEGIN PM */
 // 统一控制周期与电机模型常量
 /* 电机开环模型常量 */
-#define MOTOR_C_DUTY_PER_CNTS   1.0127e-4f  /* 黏滞/反电动势系数 C (duty/(cnt/s)) */
-#define MOTOR_D_DUTY            0.0220f     /* 库仑静摩擦死区 d (duty) */
-#define MOTOR_TAU_MS            90.6f       /* 开环一阶时间常数 tau (ms) */
-#define MOTOR_TD_MS             6.36f       /* 开环纯滞后 Td (ms) */
+#define MOTOR_C_DUTY_PER_CNTS   1.142515e-04f  /* 黏滞/反电动势系数 C (duty/(cnt/s)) */
+#define MOTOR_D_DUTY            0.011822f     /* 库仑静摩擦死区 d (duty) */
+#define MOTOR_TAU_MS            60.2695f       /* 开环一阶时间常数 tau (ms) */
+#define MOTOR_TD_MS             17.22f       /* 开环纯滞后 Td (ms) */
 #define MOTOR_M_DUTY_PER_CNTS2  (MOTOR_C_DUTY_PER_CNTS * MOTOR_TAU_MS * DEV_MS_TO_S)
                                             /* 惯量系数 M (duty/(cnt/s^2)) */
 
@@ -128,7 +128,7 @@ static const pid_design_t default_pid_design = {
   .spec = {
     .alpha_v_per_s = 20.0f,
     .zeta          = 1.2f,
-    .t_v_ms        = 16.0f,
+    .t_v_ms        = 22.0f,
     .dphi_max_deg  = 15.0f,
     .du_allow_duty = 0.03f,
     .t_smooth_ms   = 0.0f,
@@ -162,13 +162,14 @@ static const pid_cfg_t default_pid_cfg_x = {
 
 static const wheel_ctrl_cfg_t default_ctrl_cfg = {
   .dt_ms                 = (float)CTRL_PERIOD_MS,
-  .vel_ff_duty_per_cnts  = MOTOR_C_DUTY_PER_CNTS,
-  .acc_ff_duty_per_cnts2 = MOTOR_M_DUTY_PER_CNTS2,
+  .ff_enabled            = true,
+  .vel_ff_duty_per_cnts  = 0.9f * MOTOR_C_DUTY_PER_CNTS,
+  .acc_ff_duty_per_cnts2 = 0.8f * MOTOR_M_DUTY_PER_CNTS2,
   .acc_ff_limit_duty     = 0.18f,
   .pos_vff_k             = 1.0f,
   .pos_vff_limit_cnts    = MOTOR_V_MAX_CNTS,
   .pos_vff_filter_k      = 0.35f,
-  .deadzone_ff_duty      = MOTOR_D_DUTY,
+  .deadzone_ff_duty      = 0.9f * MOTOR_D_DUTY,
   .ff_ramp_speed_cnts    = 200.0f,
   .tar_filter_k          = 1.0f,
 };
@@ -215,7 +216,7 @@ static void init_devs(void) {
     .channel = 0u,
   };
 
-  static const float cal_duties[CAL_STEPS] = {1.0f, 0.2f, 0.8f, 0.5f, 1.0f};
+  static const float cal_duties[CAL_STEPS] = {1.0f, -0.5f, 1.0f, -1.0f, 0.5f};
   for (uint32_t i = 0; i < CAL_STEPS; i++) {
     cal.datas[i].duty = cal_duties[i];
   }
@@ -400,6 +401,7 @@ static void update_ref_gen(void) {
 //                           0x02 = target_deg,
 //                           0x03 = ctrl_reset,
 //                           0x04 = reset_angle,
+//                           0x05 = toggle ff_enabled,
 //                           0x0F = reset_all
 //------------------------------------------------------------------------------
 // 0x10~0x1F pid_design_t.spec 在线整定:
@@ -487,6 +489,11 @@ static void poll_rtt_cmd(void) {
                 wel.dev.base.ops->reset_total_cnt(&wel.dev.base);
                 wel.dev.base.ctrl->ops->reset(wel.dev.base.ctrl);
               }
+              break;
+            case 0x05u:                                  // 0x05 -> toggle ff_enabled
+              wel.ctrl_pid.ops->set_ff_enabled(
+                  &wel.ctrl_pid,
+                  !wel.ctrl_pid.ops->get_cfg(&wel.ctrl_pid)->ff_enabled);
               break;
             case 0x0Fu:                                  // 0x0F -> reset all default params
               wel.ref = (ref_gen_t){
@@ -671,6 +678,7 @@ int main(void)
           ctrl_cfg->vel_ff_duty_per_cnts,
           ctrl_cfg->acc_ff_duty_per_cnts2,
           ctrl_cfg->pos_vff_k,
+          ctrl_cfg->ff_enabled ? 1.0f : 0.0f,
         }, 13);
       }
     }

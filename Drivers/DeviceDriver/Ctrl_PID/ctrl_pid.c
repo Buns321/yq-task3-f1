@@ -24,6 +24,11 @@ static inline float _sanitize_filter_k(float k) {
 }
 
 static float _calc_feedforward(ctrl_pid_t *this, float v_ref_cnts) {
+  if (!this->cfg.ff_enabled) {
+    this->ff_initialized = false;
+    return 0.0f;
+  }
+
   /* 1. 静摩擦死区前馈 d (零速附近线性斜坡过渡防定点抖动) */
   float ff_friction = 0.0f;
   if (this->cfg.deadzone_ff_duty > 0.0f) {
@@ -41,12 +46,14 @@ static float _calc_feedforward(ctrl_pid_t *this, float v_ref_cnts) {
   float ff_vel = (this->cfg.vel_ff_duty_per_cnts > 0.0f)
                  ? (this->cfg.vel_ff_duty_per_cnts * v_ref_cnts) : 0.0f;
 
-  /* 3. 加速度惯量前馈 M * (v_ref_cnts[k] - v_ref_cnts[k-1]) / dt_s (首拍对齐防启动尖峰) */
+  /* 3. 加速度惯量前馈 M * (v_ref_cnts[k] - v_ref_cnts[k-1]) / dt_s (仅加速时启用，减速置 0；首拍对齐防启动尖峰) */
   float ff_acc = 0.0f;
   if (!this->ff_initialized) {
     this->prev_v_ref_cnts = v_ref_cnts;
     this->ff_initialized = true;
-  } else if (this->cfg.acc_ff_duty_per_cnts2 > 0.0f && this->cfg.dt_ms > 0.0f) {
+  } else if (this->cfg.acc_ff_duty_per_cnts2 > 0.0f &&
+             this->cfg.dt_ms > 0.0f &&
+             _absf(v_ref_cnts) > _absf(this->prev_v_ref_cnts)) {
     float dt_s = this->cfg.dt_ms * DEV_MS_TO_S;
     ff_acc = this->cfg.acc_ff_duty_per_cnts2 * (v_ref_cnts - this->prev_v_ref_cnts) / dt_s;
     if (this->cfg.acc_ff_limit_duty > 0.0f) {
@@ -129,7 +136,9 @@ static void _pid_step(ctrl_base_t *this) {
     float target_cnt = this->target_deg_smooth * (cnt_per_rev / 360.0f);
 
     float pos_vff = 0.0f;
-    if (!((ctrl_pid_t *)this)->pos_ff_initialized) {
+    if (!((ctrl_pid_t *)this)->cfg.ff_enabled) {
+      ((ctrl_pid_t *)this)->pos_ff_initialized = false;
+    } else if (!((ctrl_pid_t *)this)->pos_ff_initialized) {
       ((ctrl_pid_t *)this)->prev_target_cnt = target_cnt;
       ((ctrl_pid_t *)this)->pos_ff_initialized = true;
     } else if (((ctrl_pid_t *)this)->cfg.pos_vff_k > 0.0f &&
@@ -480,8 +489,25 @@ static const wheel_ctrl_cfg_t *_get_cfg(const ctrl_pid_t *this) {
   return (this != NULL) ? &this->cfg : NULL;
 }
 
+static void _set_ff_enabled(ctrl_pid_t *this, bool enabled) {
+  if (this == NULL) {
+    return;
+  }
+  if (this->cfg.ff_enabled == enabled) {
+    return;
+  }
+  this->cfg.ff_enabled = enabled;
+  this->ff_initialized = false;
+  this->pos_ff_initialized = false;
+  if (!enabled) {
+    this->ff_out = 0.0f;
+    this->pos_ff_out = 0.0f;
+  }
+}
+
 static const ctrl_pid_ops_t _ctrl_pid_ops = {
   .update_design = _update_design,
   .load_cfg = _load_cfg,
   .get_cfg = _get_cfg,
+  .set_ff_enabled = _set_ff_enabled,
 };

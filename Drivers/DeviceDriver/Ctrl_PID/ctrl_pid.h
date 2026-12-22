@@ -36,6 +36,7 @@ typedef struct _pid_design_t {
 
 typedef struct _wheel_ctrl_cfg_t {
   float dt_ms;                    /* 控制周期 (ms, 前馈微分 > 0 时使用) */
+  bool ff_enabled;                /* 前馈总开关 (false 时关闭全部前馈项) */
   float vel_ff_duty_per_cnts;     /* 速度黏滞前馈系数 C (duty/(cnt/s), <= 0 关闭) */
   float acc_ff_duty_per_cnts2;    /* 加速度惯量前馈系数 M (duty/(cnt/s^2), <= 0 关闭, 需 dt_ms > 0) */
   float acc_ff_limit_duty;        /* 加速度前馈幅值限幅 (duty, <= 0 不限幅, 防阶跃尖峰) */
@@ -83,6 +84,8 @@ struct _ctrl_pid_ops_t {
                                 const wheel_ctrl_cfg_t *ctrl_cfg);
   /* 只读访问当前闭环配置（供遥测/调试读取） */
   const wheel_ctrl_cfg_t *(*get_cfg)(const ctrl_pid_t *this);
+  /* 运行时开关前馈（切换时自动复位前馈微分历史，防止重启尖峰） */
+  void (*set_ff_enabled)(ctrl_pid_t *this, bool enabled);
 };
 
 HAL_StatusTypeDef Dev_Ctrl_PID_Init(

@@ -35,44 +35,130 @@ LAMBDA = 1.5
 NS = 10
 DPHI_DELAY_MAX_DEG = 20.0
 DV_LIN_CNTS = 2000.0
+D_ZERO_EPS = 1e-3  # 空载时若 |d| 小于该值，按静摩擦死区 d=0 处理
 
-# 粘贴 GDB `p cal.datas` 输出
-raw = """
-$1 = {{duty = 1, steady_speed = 9000, t50_ms = 50, t632_ms = 70, t90_ms = 160, tau_2pt_ms = 68.3468399, td_ms = 2.62557983}, {duty = 0.200000003, steady_speed = 1800, t50_ms = 70, t632_ms = 95, t90_ms = 200, tau_2pt_ms = 80.7735367, td_ms = 14.0120506}, {duty = 0.800000012, steady_speed = 7710, t50_ms = 50, t632_ms = 75, t90_ms = 180, tau_2pt_ms = 80.7735367, td_ms = -5.98794937}, {duty = 0.5, steady_speed = 4830, t50_ms = 70, t632_ms = 110, t90_ms = 245, tau_2pt_ms = 108.733612, td_ms = -5.36840057}, {duty = 1, steady_speed = 9010, t50_ms = 50, t632_ms = 70, t90_ms = 135, tau_2pt_ms = 52.8134689, td_ms = 13.3924942}}
-"""
 
+def read_test_result():
+    print("输入测试结果：")
+    lines = []
+    depth = 0
+    while True:
+        try:
+            line = input("> " if not lines else "... ")
+        except EOFError:
+            break
+        if not lines and not line.strip():
+            continue
+        lines.append(line)
+        depth += line.count("{") - line.count("}")
+        if "{" in line and depth <= 0:
+            break
+        if line.strip() == "":
+            break
+    text = "\n".join(lines).strip()
+    if not text:
+        raise SystemExit("未输入测试结果")
+    return text
+
+
+def ask_loaded():
+    while True:
+        try:
+            ans = input("是否带载? [y/N]: ").strip().lower()
+        except EOFError:
+            return False
+        if ans in ("y", "yes", "1", "true", "是", "带载", "有载"):
+            return True
+        if ans in ("", "n", "no", "0", "false", "否", "不带载", "空载"):
+            return False
+        print("请输入 y 或 n")
+
+
+raw = read_test_result()
+is_loaded = ask_loaded()
+
+NUM = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
+
+
+print()
 
 def F(name):
-    return np.array([float(x) for x in re.findall(rf"\b{name}\s*=\s*([-0-9.eE]+)", raw)])
+    return np.array([float(x) for x in re.findall(rf"\b{name}\s*=\s*({NUM})", raw)])
 
 
 u, v, t50, t632, t90, t2, td = map(F, ("duty", "steady_speed", "t50_ms", "t632_ms", "t90_ms", "tau_2pt_ms", "td_ms"))
 if not len(t632):
     t632 = F("tau")
+if len(u) == 0 or len(v) != len(u):
+    raise SystemExit("raw 中 duty / steady_speed 数据为空或长度不一致")
+for name, arr in (("t50_ms", t50), ("t632_ms", t632), ("t90_ms", t90), ("tau_2pt_ms", t2), ("td_ms", td)):
+    if len(arr) and len(arr) != len(u):
+        raise SystemExit(f"raw 中 {name} 与 duty 数据长度不一致")
+
 C, d = np.polyfit(v, u, 1)
+if C < 0:
+    # 标定速度与占空比符号相反时，按物理模型取反求正阻尼系数
+    print("! duty 与 steady_speed 符号相反，已按 -steady_speed 拟合；请确认电机/编码器极性一致")
+    C, d = np.polyfit(-v, u, 1)
+if not np.isfinite(C) or C <= 0:
+    raise SystemExit(f"拟合得到的阻尼系数 C 非法: {C}")
+if not is_loaded and abs(d) < D_ZERO_EPS:
+    print(f"! 空载且拟合 |d|={abs(d):.6f} < {D_ZERO_EPS:g}，取 d=0")
+    d = 0.0
+
 vt, v2 = t632[t632 > 0], t2[t2 > 0]
 tau632 = vt.mean() / 1000.0 if len(vt) else float("nan")
 tau2 = v2.mean() / 1000.0 if len(v2) else float("nan")
 use2 = bool(len(v2))
 tau = tau2 if use2 else tau632
-M, tdm = C * tau, float(td.mean()) if len(td) else 0.0
+if not np.isfinite(tau) or tau <= 0:
+    raise SystemExit("没有有效的 tau_2pt / t632 数据")
+M = C * tau
+tdm = float(td.mean()) if len(td) else 0.0
+if tdm < 0:
+    print(f"! 平均 td={tdm:.2f} ms 为负，按物理纯滞后下限 0 处理")
+    tdm = 0.0
 
 if len(t50) and len(t90):
-    print(" duty |  v_ss |  t50 |  t90 | t90/t50 | tau_2pt |    td\n"
-          "------+-------+------+------+---------+---------+------")
     nan = float("nan")
+    header = ("duty", "v_ss", "t50", "t90", "t90/t50", "tau_2pt", "td")
+    rows = []
     for i in range(len(u)):
         r = t90[i] / t50[i] if t50[i] > 0 else nan
         a = t2[i] if i < len(t2) else nan
         b = td[i] if i < len(td) else nan
-        print(f" {u[i]:4.2f} | {v[i]:5.0f} | {t50[i]:4.0f} | {t90[i]:4.0f} |  {r:5.2f}  | {a:7.2f} | {b:5.1f}")
+        rows.append((
+            f"{u[i]:.2f}",
+            f"{v[i]:.0f}",
+            f"{t50[i]:.0f}",
+            f"{t90[i]:.0f}",
+            f"{r:.2f}",
+            f"{a:.2f}",
+            f"{b:.1f}",
+        ))
+    widths = [max(len(h), *(len(row[j]) for row in rows)) for j, h in enumerate(header)]
+
+    def print_row(cells):
+        print(" | ".join(c.rjust(w) for c, w in zip(cells, widths)))
+
+    print_row(header)
+    print("-+-".join("-" * w for w in widths))
+    for row in rows:
+        print_row(row)
     print()
 
-print(f"-> 采用{'两点法 tau_2pt' if use2 else '单点法 t632'}:")
-print(f"    #define MOTOR_C_DUTY_PER_CNTS    {C:.6e}f")
-print(f"    #define MOTOR_TAU_MS             {tau * 1000.0:.4f}f")
-print(f"    #define MOTOR_D_DUTY             {d:.6f}f")
-print(f"    #define MOTOR_TD_MS              {tdm:.2f}f\n")
+d_mag = abs(d)
+print("在开环一阶模型 M·dv/dt + C·v = u - d 中：")
+print()
+print(f"->  C = {C:.6e}f")
+print(f"    M = {M:.6e}f")
+if d > 0:
+    print(f"    d = {d_mag:.6f}f")
+else:
+    print(f"    d = (-){d_mag:.6f}f")
+print(f"    tau = {tau * 1000.0:.4f}f")
+print(f"    T_d = {tdm:.2f}f")
+print()
 
 # alpha_v_per_s 与 t_v_ms 范围（devdoc/02）
 ts, tau_s, td_s = TS_MS / 1000.0, tau, tdm / 1000.0
@@ -85,7 +171,9 @@ ub_sat = ((um / DV_LIN_CNTS + C) / (2 * ZETA * M) if um >= 0 else 0.0) if DV_LIN
 
 
 def noise_ub():
-    if min(ZETA, M, DX_MIN_CNT, DU_ALLOW_DUTY, ts) <= 0:
+    if ZETA <= 0 or M <= 0 or DX_MIN_CNT <= 0 or ts <= 0:
+        return math.inf
+    if DU_ALLOW_DUTY <= 0:
         return 0.0
     tanp = math.tan(math.radians(min(max(DPHI_MAX_DEG, 5.0), 45.0)))
 
@@ -101,8 +189,31 @@ def noise_ub():
     return (lo + hi) / 2
 
 
-ub = min(ub_s, ub_d, ub_sat, noise_ub())
-tv = lambda a: ((2 * ZETA / a if ZERO_CANCEL else 1 / (tau_s * a * a)) + td_s) * 1000
-lo, hi = sorted((tv(lb), tv(ub)))
-print(f"-> alpha_v_per_s: [{lb:.4f}, {ub:.4f}] s^-1")
-print(f"   t_v_ms:        [{lo:.4f}, {hi:.4f}] ms")
+ub_noise = noise_ub()
+bounds = (
+    ("采样率", ub_s),
+    ("纯滞后", ub_d),
+    ("噪声", ub_noise),
+    ("饱和", ub_sat),
+)
+ub_name, ub = min(bounds, key=lambda item: item[1])
+
+
+def tv_ms(a):
+    if not math.isfinite(a):
+        return td_s * 1000.0 if a > 0 and math.isfinite(td_s) else math.inf
+    if a <= 0 or tau_s <= 0 or ZETA <= 0:
+        return math.inf
+    if ZERO_CANCEL:
+        return (2 * ZETA / a + td_s) * 1000.0
+    return (1 / (tau_s * a * a) + td_s) * 1000.0
+
+
+print(f"->  alpha_v_per_s: [{lb:.4f}, {ub:.4f}] s^-1")
+print(f"    下界: λ/τ={LAMBDA / tau_s:.4f}, 1/(2ζτ)={akp:.4f}")
+print(f"    上界: 采样={ub_s:.4f}, 纯滞后={ub_d:.4f}, 噪声={ub_noise:.4f}, 饱和={ub_sat:.4f}")
+if lb > ub:
+    print("  ! 可行域为空")
+else:
+    lo, hi = sorted((tv_ms(lb), tv_ms(ub)))
+    print(f"   t_v_ms:        [{lo:.4f}, {hi:.4f}] ms")
