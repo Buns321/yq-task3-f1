@@ -37,40 +37,6 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-
-/* USER CODE END PTD */
-
-/* Private define ------------------------------------------------------------*/
-/* USER CODE BEGIN PD */
-
-/* USER CODE END PD */
-
-/* Private macro -------------------------------------------------------------*/
-/* USER CODE BEGIN PM */
-// 统一控制周期与电机模型常量
-/* 硬件固有规格常量 */
-#define ENCODER_CNT_PER_REV     1040.0f     /* 编码器每转计数 (cnt/rev) */
-#define MOTOR_DX_MIN_CNT        1.0f        /* 编码器最小位置分辨单位 (cnt) */
-#define MOTOR_U_MAX_DUTY        1.0f        /* 执行器最大输出幅值 (duty, 归一化) */
-#define MOTOR_V_MAX_CNTS        4000.0f     /* 最大允许转速 (cnt/s) */
-
-/* 电机开环模型常量 */
-#define MOTOR_C_DUTY_PER_CNTS   7.260141e-05f  /* 黏滞/反电动势系数 C (duty/(cnt/s)) */
-#define MOTOR_D_DUTY            0.015906f     /* 库仑静摩擦死区 d (duty) */
-#define MOTOR_TAU_MS            48.4348f       /* 开环一阶时间常数 tau (ms) */
-#define MOTOR_TD_MS             4.96f       /* 开环纯滞后 Td (ms) */
-#define MOTOR_M_DUTY_PER_CNTS2  (MOTOR_C_DUTY_PER_CNTS * MOTOR_TAU_MS * DEV_MS_TO_S)
-                                            /* 惯量系数 M (duty/(cnt/s^2)) */
-
-#define CTRL_PERIOD_MS  5u                  /* 控制/采样/编码器测速共用周期 (ms) */
-
-#define CAL_STEPS       6u
-#define CAL_STEP_TICKS  500u                /* 每段 2.5s (500 * 5ms) */
-/* USER CODE END PM */
-
-/* Private variables ---------------------------------------------------------*/
-
-/* USER CODE BEGIN PV */
 typedef enum _ref_mode_e {
   REF_MODE_MANUAL = 0,        /* 手动滑块 / 阶跃直控 */
   REF_MODE_RAMP,              /* 往返斜坡跟随 (恒速/恒加速跟随误差测试) */
@@ -105,6 +71,9 @@ typedef struct _cal_data_t {
   float td_ms;                /* 两点法纯滞后 t50 - ln(2) * tau_2pt (ms) */
 } cal_data_t;
 
+#define CAL_STEPS       6u
+#define CAL_STEP_TICKS  500u                /* 每段 2.5s (500 * 5ms) */
+
 typedef struct _cal_ctx_t {
   bool is_enabled;
   uint8_t cnt;
@@ -114,6 +83,37 @@ typedef struct _cal_ctx_t {
   cal_data_t datas[CAL_STEPS];
 } cal_ctx_t;
 
+/* USER CODE END PTD */
+
+/* Private define ------------------------------------------------------------*/
+/* USER CODE BEGIN PD */
+
+/* USER CODE END PD */
+
+/* Private macro -------------------------------------------------------------*/
+/* USER CODE BEGIN PM */
+// 统一控制周期与电机模型常量
+/* 硬件固有规格常量 */
+#define ENCODER_CNT_PER_REV     1040.0f     /* 编码器每转计数 (cnt/rev) */
+#define MOTOR_DX_MIN_CNT        1.0f        /* 编码器最小位置分辨单位 (cnt) */
+#define MOTOR_U_MAX_DUTY        1.0f        /* 执行器最大输出幅值 (duty, 归一化) */
+#define MOTOR_V_MAX_CNTS        4000.0f     /* 最大允许转速 (cnt/s) */
+
+/* 电机开环模型常量 */
+#define MOTOR_C_DUTY_PER_CNTS   7.260141e-05f  /* 黏滞/反电动势系数 C (duty/(cnt/s)) */
+#define MOTOR_D_DUTY            0.015906f     /* 库仑静摩擦死区 d (duty) */
+#define MOTOR_TAU_MS            48.4348f       /* 开环一阶时间常数 tau (ms) */
+#define MOTOR_TD_MS             4.96f       /* 开环纯滞后 Td (ms) */
+#define MOTOR_M_DUTY_PER_CNTS2  (MOTOR_C_DUTY_PER_CNTS * MOTOR_TAU_MS * DEV_MS_TO_S)
+                                            /* 惯量系数 M (duty/(cnt/s^2)) */
+
+#define CTRL_PERIOD_MS  5u                  /* 控制/采样/编码器测速共用周期 (ms) */
+
+/* USER CODE END PM */
+
+/* Private variables ---------------------------------------------------------*/
+
+/* USER CODE BEGIN PV */
 static const pid_design_t default_pid_design = {
   .fixed = {
     .c_duty_per_cnts = MOTOR_C_DUTY_PER_CNTS,
@@ -126,52 +126,56 @@ static const pid_design_t default_pid_design = {
     .v_max_cnts      = MOTOR_V_MAX_CNTS,
   },
   .spec = {
-    .alpha_v_per_s = 27.0f,
-    .zeta          = 1.2f,
-    .t_v_ms        = 32.0f,
-    .dphi_max_deg  = 15.0f,
-    .du_allow_duty = 0.03f,
-    .t_smooth_ms   = 0.0f,
-    .zero_cancel   = false,
+    .alpha_v_per_s     = 27.0f,
+    .zeta              = 1.2f,
+    .t_v_ms            = 32.0f,
+    .dphi_max_deg      = 15.0f,
+    .du_allow_duty     = 0.03f,
+    .t_smooth_ms       = 0.0f,
+    .zero_cancel       = false,
+    .vel_ff_scale      = 1.0f,
+    .acc_ff_scale      = 0.95f,
+    .deadzone_ff_scale = 1.2f,
+    .pos_vff_scale     = 1.0f,
+    .acc_ff_limit_duty = 0.18f,
+    .ff_ramp_ratio     = 0.02f,
   },
 };
 
+/* 仅配置控制器结构与改进项开关；kp/ki 与全部滤波/前馈系数均由 update_design() 动态推导 */
 static const pid_cfg_t default_pid_cfg_v = {
   .mode             = PID_MODE_POSITION,
-  .kp               = 3.39e-4f,
-  .ki               = 3.67e-3f,
-  .kd               = 0.0f,
   .dt_ms            = (float)CTRL_PERIOD_MS,
   .out_min          = -MOTOR_U_MAX_DUTY,
   .out_max          =  MOTOR_U_MAX_DUTY,
+
+  .i_limit          = 0.0f,
   .i_sep_threshold  = 0.0f,
+  .deadband         = 0.0f,
   .d_filter_beta    = 0.0f,
+  .du_max           = 0.0f,
   .d_on_measurement = false,
   .anti_windup      = true,
 };
 
 static const pid_cfg_t default_pid_cfg_x = {
-  .mode        = PID_MODE_POSITION,
-  .kp          = 15.625f,
-  .dt_ms       = (float)CTRL_PERIOD_MS,
-  .out_min     = -MOTOR_V_MAX_CNTS,
-  .out_max     =  MOTOR_V_MAX_CNTS,
-  .deadband    = 1.0f,
-  .anti_windup = true,
+  .mode             = PID_MODE_POSITION,
+  .dt_ms            = (float)CTRL_PERIOD_MS,
+  .out_min          = -MOTOR_V_MAX_CNTS,
+  .out_max          =  MOTOR_V_MAX_CNTS,
+
+  .i_limit          = 0.0f,
+  .i_sep_threshold  = 0.0f,
+  .deadband         = MOTOR_DX_MIN_CNT,
+  .d_filter_beta    = 0.0f,
+  .du_max           = 0.0f,
+  .d_on_measurement = false,
+  .anti_windup      = true,
 };
 
 static const wheel_ctrl_cfg_t default_ctrl_cfg = {
-  .dt_ms                 = (float)CTRL_PERIOD_MS,
-  .ff_enabled            = true,
-  .vel_ff_duty_per_cnts  = MOTOR_C_DUTY_PER_CNTS,
-  .acc_ff_duty_per_cnts2 = 0.95f * MOTOR_M_DUTY_PER_CNTS2,
-  .acc_ff_limit_duty     = 0.18f,
-  .pos_vff_k             = 1.0f,
-  .pos_vff_limit_cnts    = MOTOR_V_MAX_CNTS,
-  .pos_vff_filter_k      = 0.35f,
-  .deadzone_ff_duty      = 1.2f * MOTOR_D_DUTY,
-  .ff_ramp_speed_cnts    = 0.02f * MOTOR_V_MAX_CNTS,
-  .tar_filter_k          = 1.0f,
+  .dt_ms      = (float)CTRL_PERIOD_MS,
+  .ff_enabled = true,
 };
 
 static wheel_unit_t wel = {0};
@@ -200,7 +204,7 @@ static void init_devs(void) {
       .channel          = TIM_CHANNEL_ALL,
       .sample_period_ms = CTRL_PERIOD_MS,
       .cnt_per_rev      = ENCODER_CNT_PER_REV,
-      .speed_filter_k   = 0.36f,
+      .speed_filter_k   = 1.0f,
     },
     .pins = {
       .in1_port  = TB6612_AIN1_GPIO_Port,

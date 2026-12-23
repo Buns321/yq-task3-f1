@@ -18,7 +18,7 @@ typedef struct _pid_design_fixed_t {
   float v_max_cnts;         /* 位置环最大允许转速 (cnt/s) */
 } pid_design_fixed_t;
 
-/* 在线可调工程性能指标 (PID 整定用) */
+/* 在线可调工程性能指标与前馈缩放系数 (PID 整定用) */
 typedef struct _pid_design_spec_t {
   float alpha_v_per_s;      /* 主自由度：速度环期望衰减速率/带宽 (s^-1) */
   float zeta;               /* 速度环期望阻尼比 (无量纲, 标准 PI 默认 1.2) */
@@ -27,6 +27,14 @@ typedef struct _pid_design_spec_t {
   float du_allow_duty;      /* 单脉冲允许控制输出抖动上限 (duty) */
   float t_smooth_ms;        /* 双环位置目标平滑时间 (ms, <= 0 关闭即 kr = 1.0) */
   bool zero_cancel;         /* 单速度环是否启用零点对消 kr */
+
+  /* 前馈手动缩放系数（与 fixed 中的物理模型 M/C/d 相乘） */
+  float vel_ff_scale;       /* 速度黏滞前馈缩放系数 (乘以 C, <= 0 关闭) */
+  float acc_ff_scale;       /* 加速度惯量前馈缩放系数 (乘以 M, <= 0 关闭) */
+  float deadzone_ff_scale;  /* 静摩擦死区前馈缩放系数 (乘以 d, <= 0 关闭) */
+  float pos_vff_scale;      /* 位置外环指令速度前馈比例 (无量纲, <= 0 关闭) */
+  float acc_ff_limit_duty;  /* 加速度前馈幅值限幅 (duty, <= 0 不限幅) */
+  float ff_ramp_ratio;      /* 零速静摩擦斜坡阈值占 v_max 比例 (无量纲, <= 0 退化为符号函数) */
 } pid_design_spec_t;
 
 typedef struct _pid_design_t {
@@ -37,6 +45,7 @@ typedef struct _pid_design_t {
 typedef struct _wheel_ctrl_cfg_t {
   float dt_ms;                    /* 控制周期 (ms, 前馈微分 > 0 时使用) */
   bool ff_enabled;                /* 前馈总开关 (false 时关闭全部前馈项) */
+
   float vel_ff_duty_per_cnts;     /* 速度黏滞前馈系数 C (duty/(cnt/s), <= 0 关闭) */
   float acc_ff_duty_per_cnts2;    /* 加速度惯量前馈系数 M (duty/(cnt/s^2), <= 0 关闭, 需 dt_ms > 0) */
   float acc_ff_limit_duty;        /* 加速度前馈幅值限幅 (duty, <= 0 不限幅, 防阶跃尖峰) */

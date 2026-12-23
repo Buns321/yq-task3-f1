@@ -379,7 +379,13 @@ static void _update_design(ctrl_pid_t *this, const pid_design_t *design, bool fo
         (design->spec.dphi_max_deg == this->last_spec.dphi_max_deg) &&
         (design->spec.du_allow_duty == this->last_spec.du_allow_duty) &&
         (design->spec.t_smooth_ms == this->last_spec.t_smooth_ms) &&
-        (design->spec.zero_cancel == this->last_spec.zero_cancel);
+        (design->spec.zero_cancel == this->last_spec.zero_cancel) &&
+        (design->spec.vel_ff_scale == this->last_spec.vel_ff_scale) &&
+        (design->spec.acc_ff_scale == this->last_spec.acc_ff_scale) &&
+        (design->spec.deadzone_ff_scale == this->last_spec.deadzone_ff_scale) &&
+        (design->spec.pos_vff_scale == this->last_spec.pos_vff_scale) &&
+        (design->spec.acc_ff_limit_duty == this->last_spec.acc_ff_limit_duty) &&
+        (design->spec.ff_ramp_ratio == this->last_spec.ff_ramp_ratio);
 
     if (spec_equal && (!design->spec.zero_cancel || cur_mode == this->last_mode)) {
       return;
@@ -443,6 +449,14 @@ static void _update_design(ctrl_pid_t *this, const pid_design_t *design, bool fo
   if (kr < 0.01f) kr = 0.01f;
   if (kr > 1.0f) kr = 1.0f;
 
+  /* 位置外环速度前馈低通系数：按 5*alpha_v 截止角频率与 Ts 动态换算 */
+  float k_pos_vff = 1.0f;
+  if (design->spec.alpha_v_per_s > 1e-6f && ts_s > 0.0f) {
+    k_pos_vff = 1.0f - expf(-5.0f * design->spec.alpha_v_per_s * ts_s);
+  }
+  if (k_pos_vff < 0.05f) k_pos_vff = 0.05f;
+  if (k_pos_vff > 1.0f) k_pos_vff = 1.0f;
+
   if (this->has_vel_ctrl && this->vel_ctrl.ops != NULL &&
       this->vel_ctrl.ops->set_gains != NULL) {
     this->vel_ctrl.ops->set_gains(&this->vel_ctrl, kpv, kiv, this->vel_ctrl.cfg.kd);
@@ -454,7 +468,18 @@ static void _update_design(ctrl_pid_t *this, const pid_design_t *design, bool fo
   if (this->base.ops != NULL && this->base.ops->set_v_filter_k != NULL) {
     this->base.ops->set_v_filter_k(&this->base, kv);
   }
-  this->cfg.tar_filter_k = _sanitize_filter_k(kr);
+
+  /* 统一由物理模型 fixed * 手动缩放系数 spec 派生全部前馈与滤波参数 */
+  this->cfg.dt_ms                 = design->fixed.ts_ms;
+  this->cfg.vel_ff_duty_per_cnts  = design->spec.vel_ff_scale * design->fixed.c_duty_per_cnts;
+  this->cfg.acc_ff_duty_per_cnts2 = design->spec.acc_ff_scale * m;
+  this->cfg.acc_ff_limit_duty     = design->spec.acc_ff_limit_duty;
+  this->cfg.pos_vff_k             = design->spec.pos_vff_scale;
+  this->cfg.pos_vff_limit_cnts    = design->fixed.v_max_cnts;
+  this->cfg.pos_vff_filter_k      = _sanitize_filter_k(k_pos_vff);
+  this->cfg.deadzone_ff_duty      = design->spec.deadzone_ff_scale * design->fixed.d_duty;
+  this->cfg.ff_ramp_speed_cnts    = design->spec.ff_ramp_ratio * design->fixed.v_max_cnts;
+  this->cfg.tar_filter_k          = _sanitize_filter_k(kr);
 
   this->last_spec = design->spec;
   this->last_mode = cur_mode;
