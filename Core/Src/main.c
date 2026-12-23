@@ -48,23 +48,23 @@
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
 // 统一控制周期与电机模型常量
-/* 电机开环模型常量 */
-#define MOTOR_C_DUTY_PER_CNTS   1.142515e-04f  /* 黏滞/反电动势系数 C (duty/(cnt/s)) */
-#define MOTOR_D_DUTY            0.011822f     /* 库仑静摩擦死区 d (duty) */
-#define MOTOR_TAU_MS            60.2695f       /* 开环一阶时间常数 tau (ms) */
-#define MOTOR_TD_MS             17.22f       /* 开环纯滞后 Td (ms) */
-#define MOTOR_M_DUTY_PER_CNTS2  (MOTOR_C_DUTY_PER_CNTS * MOTOR_TAU_MS * DEV_MS_TO_S)
-                                            /* 惯量系数 M (duty/(cnt/s^2)) */
-
 /* 硬件固有规格常量 */
-#define ENCODER_CNT_PER_REV     1560.0f     /* 编码器每转计数 (cnt/rev) */
+#define ENCODER_CNT_PER_REV     1040.0f     /* 编码器每转计数 (cnt/rev) */
 #define MOTOR_DX_MIN_CNT        1.0f        /* 编码器最小位置分辨单位 (cnt) */
 #define MOTOR_U_MAX_DUTY        1.0f        /* 执行器最大输出幅值 (duty, 归一化) */
 #define MOTOR_V_MAX_CNTS        4000.0f     /* 最大允许转速 (cnt/s) */
 
+/* 电机开环模型常量 */
+#define MOTOR_C_DUTY_PER_CNTS   7.260141e-05f  /* 黏滞/反电动势系数 C (duty/(cnt/s)) */
+#define MOTOR_D_DUTY            0.015906f     /* 库仑静摩擦死区 d (duty) */
+#define MOTOR_TAU_MS            48.4348f       /* 开环一阶时间常数 tau (ms) */
+#define MOTOR_TD_MS             4.96f       /* 开环纯滞后 Td (ms) */
+#define MOTOR_M_DUTY_PER_CNTS2  (MOTOR_C_DUTY_PER_CNTS * MOTOR_TAU_MS * DEV_MS_TO_S)
+                                            /* 惯量系数 M (duty/(cnt/s^2)) */
+
 #define CTRL_PERIOD_MS  5u                  /* 控制/采样/编码器测速共用周期 (ms) */
 
-#define CAL_STEPS       5u
+#define CAL_STEPS       6u
 #define CAL_STEP_TICKS  500u                /* 每段 2.5s (500 * 5ms) */
 /* USER CODE END PM */
 
@@ -126,9 +126,9 @@ static const pid_design_t default_pid_design = {
     .v_max_cnts      = MOTOR_V_MAX_CNTS,
   },
   .spec = {
-    .alpha_v_per_s = 20.0f,
+    .alpha_v_per_s = 27.0f,
     .zeta          = 1.2f,
-    .t_v_ms        = 22.0f,
+    .t_v_ms        = 32.0f,
     .dphi_max_deg  = 15.0f,
     .du_allow_duty = 0.03f,
     .t_smooth_ms   = 0.0f,
@@ -163,14 +163,14 @@ static const pid_cfg_t default_pid_cfg_x = {
 static const wheel_ctrl_cfg_t default_ctrl_cfg = {
   .dt_ms                 = (float)CTRL_PERIOD_MS,
   .ff_enabled            = true,
-  .vel_ff_duty_per_cnts  = 0.9f * MOTOR_C_DUTY_PER_CNTS,
-  .acc_ff_duty_per_cnts2 = 0.8f * MOTOR_M_DUTY_PER_CNTS2,
+  .vel_ff_duty_per_cnts  = MOTOR_C_DUTY_PER_CNTS,
+  .acc_ff_duty_per_cnts2 = 0.95f * MOTOR_M_DUTY_PER_CNTS2,
   .acc_ff_limit_duty     = 0.18f,
   .pos_vff_k             = 1.0f,
   .pos_vff_limit_cnts    = MOTOR_V_MAX_CNTS,
   .pos_vff_filter_k      = 0.35f,
-  .deadzone_ff_duty      = 0.9f * MOTOR_D_DUTY,
-  .ff_ramp_speed_cnts    = 200.0f,
+  .deadzone_ff_duty      = 1.2f * MOTOR_D_DUTY,
+  .ff_ramp_speed_cnts    = 0.02f * MOTOR_V_MAX_CNTS,
   .tar_filter_k          = 1.0f,
 };
 
@@ -216,7 +216,7 @@ static void init_devs(void) {
     .channel = 0u,
   };
 
-  static const float cal_duties[CAL_STEPS] = {1.0f, -0.5f, 1.0f, -1.0f, 0.5f};
+  static const float cal_duties[CAL_STEPS] = {0.25f, 0.50f, 0.80f, -0.25f, -0.50f, -0.80f};
   for (uint32_t i = 0; i < CAL_STEPS; i++) {
     cal.datas[i].duty = cal_duties[i];
   }
@@ -253,7 +253,7 @@ static void select_mode(void) {
     wel.dev.base.ctrl->ops->set_target_deg(wel.dev.base.ctrl, 0.0f);
   } else {
     wel.dev.base.ctrl->ops->set_mode(wel.dev.base.ctrl, WHEEL_CTRL_MODE_SPEED);
-    wel.dev.base.ctrl->ops->set_target_speed_cnts(wel.dev.base.ctrl, MOTOR_V_MAX_CNTS);
+    wel.dev.base.ctrl->ops->set_target_speed_cnts(wel.dev.base.ctrl, 0.0f);
   }
 }
 
@@ -463,7 +463,9 @@ static void poll_rtt_cmd(void) {
               if (val > 10000.0f) val = 10000.0f;
               if (val < -10000.0f) val = -10000.0f;
               if (wel.dev.base.ctrl->mode == WHEEL_CTRL_MODE_POSITION) {
-                wel.dev.base.ctrl->ops->set_max_speed_cnts(wel.dev.base.ctrl, val);
+                if (val > 0.0f) {
+                  wel.dev.base.ctrl->ops->set_max_speed_cnts(wel.dev.base.ctrl, val);
+                }
               } else {
                 wel.ref.mode = REF_MODE_MANUAL;
                 wel.dev.base.ctrl->ops->set_target_speed_cnts(wel.dev.base.ctrl, val);
@@ -661,8 +663,6 @@ int main(void)
         wel.ctrl_pid.ops->update_design(&wel.ctrl_pid, &wel.design, false);
         update_ref_gen();
         ctrl_base_t *ctrl = wel.dev.base.ctrl;
-        const wheel_ctrl_cfg_t *ctrl_cfg =
-            wel.ctrl_pid.ops->get_cfg(&wel.ctrl_pid);
         ctrl->ops->step(ctrl);
         rtt.base.ops->send_floats(&rtt.base, (const float[]){
           ctrl->v_ref_cnts,
@@ -674,12 +674,7 @@ int main(void)
           wel.design.spec.alpha_v_per_s,
           wel.design.spec.t_v_ms,
           wel.design.spec.zeta,
-          ctrl_cfg->deadzone_ff_duty,
-          ctrl_cfg->vel_ff_duty_per_cnts,
-          ctrl_cfg->acc_ff_duty_per_cnts2,
-          ctrl_cfg->pos_vff_k,
-          ctrl_cfg->ff_enabled ? 1.0f : 0.0f,
-        }, 13);
+        }, 9);
       }
     }
     /* USER CODE END WHILE */

@@ -8,10 +8,10 @@
 
 typedef struct _wheel_tb6612_pins_t {
   GPIO_TypeDef *in1_port;
-  uint16_t in1_pin;
   GPIO_TypeDef *in2_port;
-  uint16_t in2_pin;
   GPIO_TypeDef *stby_port;
+  uint16_t in1_pin;
+  uint16_t in2_pin;
   uint16_t stby_pin;
 } wheel_tb6612_pins_t;
 

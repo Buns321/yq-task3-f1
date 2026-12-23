@@ -95,16 +95,30 @@ for name, arr in (("t50_ms", t50), ("t632_ms", t632), ("t90_ms", t90), ("tau_2pt
     if len(arr) and len(arr) != len(u):
         raise SystemExit(f"raw 中 {name} 与 duty 数据长度不一致")
 
-C, d = np.polyfit(v, u, 1)
-if C < 0:
+v_fit = v
+if np.dot(v, u) < 0:
     # 标定速度与占空比符号相反时，按物理模型取反求正阻尼系数
     print("! duty 与 steady_speed 符号相反，已按 -steady_speed 拟合；请确认电机/编码器极性一致")
-    C, d = np.polyfit(-v, u, 1)
+    v_fit = -v
+
+# 按物理模型 u = C * v + d * sgn(v) 联合最小二乘拟合（兼容单向与正反双向标定）
+A = np.column_stack([v_fit, np.sign(v_fit)])
+C, d = np.linalg.lstsq(A, u, rcond=None)[0]
 if not np.isfinite(C) or C <= 0:
     raise SystemExit(f"拟合得到的阻尼系数 C 非法: {C}")
 if not is_loaded and abs(d) < D_ZERO_EPS:
     print(f"! 空载且拟合 |d|={abs(d):.6f} < {D_ZERO_EPS:g}，取 d=0")
     d = 0.0
+
+# 分别拟合正转 (u = C+ * v + d+) 与反转 (|u| = C- * |v| + d-)，检查正反物理不对称
+def fit_dir(mask, sign):
+    if np.count_nonzero(mask) < 2 or np.ptp(v_fit[mask]) < 1e-6:
+        return None
+    c_dir, d_dir = np.polyfit(sign * v_fit[mask], sign * u[mask], 1)
+    return float(c_dir), float(d_dir)
+
+pos_fit = fit_dir(v_fit > 0, 1.0)
+neg_fit = fit_dir(v_fit < 0, -1.0)
 
 vt, v2 = t632[t632 > 0], t2[t2 > 0]
 tau632 = vt.mean() / 1000.0 if len(vt) else float("nan")
@@ -148,16 +162,27 @@ if len(t50) and len(t90):
     print()
 
 d_mag = abs(d)
-print("在开环一阶模型 M·dv/dt + C·v = u - d 中：")
+print("在开环一阶模型 M·dv/dt + C·v = u - d·sgn(v) 中：")
 print()
 print(f"->  C = {C:.6e}f")
 print(f"    M = {M:.6e}f")
-if d > 0:
+if d >= 0:
     print(f"    d = {d_mag:.6f}f")
 else:
     print(f"    d = (-){d_mag:.6f}f")
 print(f"    tau = {tau * 1000.0:.4f}f")
 print(f"    T_d = {tdm:.2f}f")
+if pos_fit is not None or neg_fit is not None:
+    print()
+    print("正反转分向拟合 (检查物理不对称):")
+    if pos_fit is not None:
+        print(f"    正转 (v > 0): C+ = {pos_fit[0]:.6e}f, d+ = {pos_fit[1]:.6f}f")
+    if neg_fit is not None:
+        print(f"    反转 (v < 0): C- = {neg_fit[0]:.6e}f, d- = {neg_fit[1]:.6f}f")
+    if pos_fit is not None and neg_fit is not None:
+        c_diff_pct = abs(pos_fit[0] - neg_fit[0]) / C * 100.0
+        d_diff = pos_fit[1] - neg_fit[1]
+        print(f"    不对称度:     ΔC/C = {c_diff_pct:.2f}%, d+ - d- = {d_diff:+.6f}")
 print()
 
 # alpha_v_per_s 与 t_v_ms 范围（devdoc/02）

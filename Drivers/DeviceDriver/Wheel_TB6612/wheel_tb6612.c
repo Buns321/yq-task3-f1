@@ -19,17 +19,24 @@ static void _set_duty_signed(wheel_base_t *this, float duty_signed) {
     duty_signed = -1.0f;
   }
 
+  float prev_duty = this->duty_signed;
   this->duty_signed = duty_signed;
 
   if (duty_signed > 0.0f) {
+    if (prev_duty < 0.0f) {
+      self->pwm.ops->set_duty(&self->pwm, 0.0f);
+    }
     _write_dir(self, GPIO_PIN_SET, GPIO_PIN_RESET);
     self->pwm.ops->set_duty(&self->pwm, duty_signed);
   } else if (duty_signed < 0.0f) {
+    if (prev_duty > 0.0f) {
+      self->pwm.ops->set_duty(&self->pwm, 0.0f);
+    }
     _write_dir(self, GPIO_PIN_RESET, GPIO_PIN_SET);
     self->pwm.ops->set_duty(&self->pwm, -duty_signed);
   } else {
-    _write_dir(self, GPIO_PIN_RESET, GPIO_PIN_RESET);
     self->pwm.ops->set_duty(&self->pwm, 0.0f);
+    _write_dir(self, GPIO_PIN_RESET, GPIO_PIN_RESET);
   }
 }
 

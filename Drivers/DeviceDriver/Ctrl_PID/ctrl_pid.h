@@ -66,7 +66,6 @@ typedef struct _ctrl_pid_t {
   float prev_target_cnt;          /* 上一拍位置目标 (cnt) */
   bool pos_ff_initialized;
   float pos_ff_out;               /* 位置环速度前馈 (cnt/s) */
-  float ff_out;                   /* 速度环物理前馈 (duty) */
 
   /* pid_design 在线整定缓存 */
   bool design_inited;

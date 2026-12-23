@@ -46,14 +46,13 @@ static float _calc_feedforward(ctrl_pid_t *this, float v_ref_cnts) {
   float ff_vel = (this->cfg.vel_ff_duty_per_cnts > 0.0f)
                  ? (this->cfg.vel_ff_duty_per_cnts * v_ref_cnts) : 0.0f;
 
-  /* 3. 加速度惯量前馈 M * (v_ref_cnts[k] - v_ref_cnts[k-1]) / dt_s (仅加速时启用，减速置 0；首拍对齐防启动尖峰) */
+  /* 3. 加速度惯量前馈 M * (v_ref_cnts[k] - v_ref_cnts[k-1]) / dt_s (加减速双向启用；首拍对齐防启动尖峰) */
   float ff_acc = 0.0f;
   if (!this->ff_initialized) {
     this->prev_v_ref_cnts = v_ref_cnts;
     this->ff_initialized = true;
   } else if (this->cfg.acc_ff_duty_per_cnts2 > 0.0f &&
-             this->cfg.dt_ms > 0.0f &&
-             _absf(v_ref_cnts) > _absf(this->prev_v_ref_cnts)) {
+             this->cfg.dt_ms > 0.0f) {
     float dt_s = this->cfg.dt_ms * DEV_MS_TO_S;
     ff_acc = this->cfg.acc_ff_duty_per_cnts2 * (v_ref_cnts - this->prev_v_ref_cnts) / dt_s;
     if (this->cfg.acc_ff_limit_duty > 0.0f) {
@@ -101,7 +100,6 @@ static void _pid_reset(ctrl_base_t *this) {
   this->actual_deg = cur_deg;
   this->angle_err_deg = 0.0f;
   ((ctrl_pid_t *)this)->pos_ff_out = 0.0f;
-  ((ctrl_pid_t *)this)->ff_out = 0.0f;
   this->duty_out = 0.0f;
 }
 
@@ -118,7 +116,6 @@ static void _pid_step(ctrl_base_t *this) {
     this->v_ref_cnts = 0.0f;
     this->angle_err_deg = 0.0f;
     ((ctrl_pid_t *)this)->pos_ff_out = 0.0f;
-    ((ctrl_pid_t *)this)->ff_out = 0.0f;
     this->duty_out = 0.0f;
     this->hw->ops->set_duty_signed(this->hw, 0.0f);
     return;
@@ -162,13 +159,8 @@ static void _pid_step(ctrl_base_t *this) {
     ((ctrl_pid_t *)this)->prev_target_cnt = target_cnt;
     ((ctrl_pid_t *)this)->pos_ff_out = pos_vff;
 
-    if (((ctrl_pid_t *)this)->pos_ctrl.ops->update_ff != NULL) {
-      v_ref_cnts = ((ctrl_pid_t *)this)->pos_ctrl.ops->update_ff(
-          &((ctrl_pid_t *)this)->pos_ctrl, target_cnt, this->actual_cnt, pos_vff);
-    } else {
-      v_ref_cnts = ((ctrl_pid_t *)this)->pos_ctrl.ops->update(
-          &((ctrl_pid_t *)this)->pos_ctrl, target_cnt, this->actual_cnt) + pos_vff;
-    }
+    v_ref_cnts = ((ctrl_pid_t *)this)->pos_ctrl.ops->update_ff(
+        &((ctrl_pid_t *)this)->pos_ctrl, target_cnt, this->actual_cnt, pos_vff);
     this->angle_err_deg = this->target_deg_smooth - this->actual_deg;
   } else {
     /* 2b. 单环速度模式：目标速度平滑 */
@@ -188,19 +180,12 @@ static void _pid_step(ctrl_base_t *this) {
   float ff = _calc_feedforward((ctrl_pid_t *)this, v_ref_cnts);
 
   /* 4. 内环：速度控制器 -> 输出占空比 [-1, 1] */
-  float out;
-  if (((ctrl_pid_t *)this)->vel_ctrl.ops->update_ff != NULL) {
-    out = ((ctrl_pid_t *)this)->vel_ctrl.ops->update_ff(
-        &((ctrl_pid_t *)this)->vel_ctrl, v_ref_cnts, this->actual_v_cnts, ff);
-  } else {
-    out = ((ctrl_pid_t *)this)->vel_ctrl.ops->update(
-        &((ctrl_pid_t *)this)->vel_ctrl, v_ref_cnts, this->actual_v_cnts) + ff;
-  }
+  float out = ((ctrl_pid_t *)this)->vel_ctrl.ops->update_ff(
+      &((ctrl_pid_t *)this)->vel_ctrl, v_ref_cnts, this->actual_v_cnts, ff);
   this->vel_err_cnts = ((ctrl_pid_t *)this)->vel_ctrl.err;
   this->hw->ops->set_duty_signed(this->hw, out);
 
   this->v_ref_cnts = v_ref_cnts;
-  ((ctrl_pid_t *)this)->ff_out = ff;
   this->duty_out = out;
 }
 
@@ -238,7 +223,6 @@ static void _pid_set_mode(ctrl_base_t *this, wheel_ctrl_mode_e mode) {
     this->v_ref_cnts = 0.0f;
     this->angle_err_deg = 0.0f;
     ((ctrl_pid_t *)this)->pos_ff_out = 0.0f;
-    ((ctrl_pid_t *)this)->ff_out = 0.0f;
     this->duty_out = 0.0f;
     if (this->hw != NULL && this->hw->ops != NULL &&
         this->hw->ops->set_duty_signed != NULL) {
@@ -500,7 +484,6 @@ static void _set_ff_enabled(ctrl_pid_t *this, bool enabled) {
   this->ff_initialized = false;
   this->pos_ff_initialized = false;
   if (!enabled) {
-    this->ff_out = 0.0f;
     this->pos_ff_out = 0.0f;
   }
 }
