@@ -38,41 +38,41 @@
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
 typedef enum _ref_mode_e {
-  REF_MODE_MANUAL = 0,        /* 手动滑块 / 阶跃直控 */
-  REF_MODE_RAMP,              /* 往返斜坡跟随 (恒速/恒加速跟随误差测试) */
-  REF_MODE_SINE,              /* 正弦波跟随 (动态滞后与过零测试) */
+  REF_MODE_MANUAL = 0,     /* 手动滑块 / 阶跃直控 */
+  REF_MODE_RAMP,           /* 往返斜坡跟随 (恒速/恒加速跟随误差测试) */
+  REF_MODE_SINE,           /* 正弦波跟随 (动态滞后与过零测试) */
 } ref_mode_e;
 
 typedef struct _ref_gen_t {
   ref_mode_e mode;
-  float center;               /* 波形中心：位置模式对齐 actual_deg，速度模式为 0 */
-  float amp;                  /* 幅值 (deg 或 cnt/s, ±amp) */
-  float freq_hz;              /* 正弦频率 (Hz) */
-  float ramp_rate;            /* 斜坡速率 (deg/s 或 cnt/s^2) */
-  float phase_rad;            /* 正弦相位 [0, 2*pi) */
-  float ramp_offset;          /* 斜坡当前相对偏移 [-amp, +amp] */
-  float ramp_dir;             /* 斜坡方向 (+1.0f / -1.0f) */
+  float center;            /* 波形中心：位置模式对齐 actual_deg，速度模式为 0 */
+  float amp;               /* 幅值 (deg 或 cnt/s, ±amp) */
+  float freq_hz;           /* 正弦频率 (Hz) */
+  float ramp_rate;         /* 斜坡速率 (deg/s 或 cnt/s^2) */
+  float phase_rad;         /* 正弦相位 [0, 2*pi) */
+  float ramp_offset;       /* 斜坡当前相对偏移 [-amp, +amp] */
+  float ramp_dir;          /* 斜坡方向 (+1.0f / -1.0f) */
 } ref_gen_t;
 
 typedef struct _wheel_unit_t {
-  wheel_tb6612_t dev;         /* 首成员：&wel == &wel.dev == &wel.dev.base */
-  ctrl_pid_t ctrl_pid;        /* 当前挂载的具体控制算法实现 */
-  pid_design_t design;        /* 在线指标整定参数 */
-  ref_gen_t ref;              /* 位置/速度统一测试信号源 */
+  wheel_tb6612_t dev;
+  ctrl_pid_t ctrl_pid;
+  pid_design_t design;
+  ref_gen_t ref;
 } wheel_unit_t;
 
 typedef struct _cal_data_t {
-  float duty;                 /* 该标定段施加的带符号占空比 [-1, 1] */
-  int32_t steady_speed;       /* 稳态速度 (cnt/s) */
-  int32_t t50_ms;             /* 首次到达 50% 变化量的时刻 (ms) */
-  int32_t t632_ms;            /* 首次到达 63.2% 变化量的时刻 (ms, 单点法 tau) */
-  int32_t t90_ms;             /* 首次到达 90% 变化量的时刻 (ms) */
-  float tau_2pt_ms;           /* 两点法时间常数 (t90 - t50) / ln(5) (ms) */
-  float td_ms;                /* 两点法纯滞后 t50 - ln(2) * tau_2pt (ms) */
+  float duty;              /* 该标定段施加的带符号占空比 [-1, 1] */
+  int32_t steady_speed;    /* 稳态速度 (cnt/s) */
+  int32_t t50_ms;          /* 首次到达 50% 变化量的时刻 (ms) */
+  int32_t t632_ms;         /* 首次到达 63.2% 变化量的时刻 (ms, 单点法 tau) */
+  int32_t t90_ms;          /* 首次到达 90% 变化量的时刻 (ms) */
+  float tau_2pt_ms;        /* 两点法时间常数 (t90 - t50) / ln(5) (ms) */
+  float td_ms;             /* 两点法纯滞后 t50 - ln(2) * tau_2pt (ms) */
 } cal_data_t;
 
 #define CAL_STEPS       6u
-#define CAL_STEP_TICKS  500u                /* 每段 2.5s (500 * 5ms) */
+#define CAL_STEP_TICKS  500u
 
 typedef struct _cal_ctx_t {
   bool is_enabled;
@@ -82,7 +82,6 @@ typedef struct _cal_ctx_t {
   int32_t speed_log_cnts[CAL_STEP_TICKS];
   cal_data_t datas[CAL_STEPS];
 } cal_ctx_t;
-
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -94,21 +93,20 @@ typedef struct _cal_ctx_t {
 /* USER CODE BEGIN PM */
 // 统一控制周期与电机模型常量
 /* 硬件固有规格常量 */
-#define ENCODER_CNT_PER_REV     1040.0f     /* 编码器每转计数 (cnt/rev) */
-#define MOTOR_DX_MIN_CNT        1.0f        /* 编码器最小位置分辨单位 (cnt) */
-#define MOTOR_U_MAX_DUTY        1.0f        /* 执行器最大输出幅值 (duty, 归一化) */
-#define MOTOR_V_MAX_CNTS        4000.0f     /* 最大允许转速 (cnt/s) */
+#define ENCODER_CNT_PER_REV     1040.0f        /* 编码器每转计数 (cnt/rev) */
+#define MOTOR_DX_MIN_CNT        1.0f           /* 编码器最小位置分辨单位 (cnt) */
+#define MOTOR_U_MAX_DUTY        1.0f           /* 执行器最大输出幅值 (duty, 归一化) */
+#define MOTOR_V_MAX_CNTS        4000.0f        /* 最大允许转速 (cnt/s) */
 
 /* 电机开环模型常量 */
 #define MOTOR_C_DUTY_PER_CNTS   7.260141e-05f  /* 黏滞/反电动势系数 C (duty/(cnt/s)) */
-#define MOTOR_D_DUTY            0.015906f     /* 库仑静摩擦死区 d (duty) */
+#define MOTOR_D_DUTY            0.015906f      /* 库仑静摩擦死区 d (duty) */
 #define MOTOR_TAU_MS            48.4348f       /* 开环一阶时间常数 tau (ms) */
-#define MOTOR_TD_MS             4.96f       /* 开环纯滞后 Td (ms) */
+#define MOTOR_TD_MS             4.96f          /* 开环纯滞后 Td (ms) */
 #define MOTOR_M_DUTY_PER_CNTS2  (MOTOR_C_DUTY_PER_CNTS * MOTOR_TAU_MS * DEV_MS_TO_S)
-                                            /* 惯量系数 M (duty/(cnt/s^2)) */
+                                               /* 惯量系数 M (duty/(cnt/s^2)) */
 
-#define CTRL_PERIOD_MS  5u                  /* 控制/采样/编码器测速共用周期 (ms) */
-
+#define CTRL_PERIOD_MS  5u  /* 控制/采样/编码器测速共用周期 (ms) */
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -129,10 +127,13 @@ static const pid_design_t default_pid_design = {
     .alpha_v_per_s     = 27.0f,
     .zeta              = 1.2f,
     .t_v_ms            = 32.0f,
+
     .dphi_max_deg      = 15.0f,
     .du_allow_duty     = 0.03f,
+
     .t_smooth_ms       = 0.0f,
     .zero_cancel       = false,
+
     .vel_ff_scale      = 1.0f,
     .acc_ff_scale      = 0.95f,
     .deadzone_ff_scale = 1.2f,
@@ -142,7 +143,6 @@ static const pid_design_t default_pid_design = {
   },
 };
 
-/* 仅配置控制器结构与改进项开关；kp/ki 与全部滤波/前馈系数均由 update_design() 动态推导 */
 static const pid_cfg_t default_pid_cfg_v = {
   .mode             = PID_MODE_POSITION,
   .dt_ms            = (float)CTRL_PERIOD_MS,
@@ -208,10 +208,10 @@ static void init_devs(void) {
     },
     .pins = {
       .in1_port  = TB6612_AIN1_GPIO_Port,
-      .in1_pin   = TB6612_AIN1_Pin,
       .in2_port  = TB6612_AIN2_GPIO_Port,
-      .in2_pin   = TB6612_AIN2_Pin,
       .stby_port = TB6612_STBY_GPIO_Port,
+      .in1_pin   = TB6612_AIN1_Pin,
+      .in2_pin   = TB6612_AIN2_Pin,
       .stby_pin  = TB6612_STBY_Pin,
     },
   };
@@ -226,6 +226,7 @@ static void init_devs(void) {
   }
 
   wel.design = default_pid_design;
+
   wel.ref = (ref_gen_t){
     .mode      = REF_MODE_MANUAL,
     .amp       = 180.0f,

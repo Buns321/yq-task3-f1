@@ -1,1 +1,617 @@
-{"type":"cmds","vnumber":140,"ctx":{"name":"yq-task3-f1","intro_on":true,"intro":"STM32 电机双环在线调参命令集","hex_on":false,"loop_on":true,"loop_ms":100,"loop_count":1,"cmd_hex":"","is_group":true,"down":true,"subCmds":[{"name":"0x0x 模式与目标","intro_on":true,"intro":"模式切换与目标控制","hex_on":false,"loop_on":true,"loop_ms":100,"loop_count":1,"cmd_hex":"","is_group":true,"down":true,"subCmds":[{"name":"mode (0:IDLE 1:SPD 2:POS)","intro_on":true,"intro":"0=IDLE, 1=SPEED, 2=POSITION","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 00 %% 55","is_group":false,"down":false,"subCmds":[]},{"name":"target_v_cnts / max_speed_cnts","intro_on":true,"intro":"速度环目标速度 / 位置环限速 [-10000, 10000] cnt/s","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 01 %% 55","is_group":false,"down":false,"subCmds":[]},{"name":"target_deg","intro_on":true,"intro":"位置目标角度 [-36000, 36000] deg (发送即切回手动)","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 02 %% 55","is_group":false,"down":false,"subCmds":[]},{"name":"IDLE 停机","intro_on":true,"intro":"切换至空闲停机模式","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 00 00 00 00 00 55","is_group":false,"down":false,"subCmds":[]},{"name":"SPEED 速度环","intro_on":true,"intro":"切换至单速度环模式","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 00 00 00 80 3F 55","is_group":false,"down":false,"subCmds":[]},{"name":"POSITION 位置双环","intro_on":true,"intro":"切换至位置速度双环模式","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 00 00 00 00 40 55","is_group":false,"down":false,"subCmds":[]},{"name":"stop (v=0)","intro_on":true,"intro":"目标速度清零","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 01 00 00 00 00 55","is_group":false,"down":false,"subCmds":[]},{"name":"ctrl_reset","intro_on":true,"intro":"复位控制器内部状态","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 03 00 00 80 3F 55","is_group":false,"down":false,"subCmds":[]},{"name":"reset_angle 角度归零","intro_on":true,"intro":"清零累计编码器角度并复位控制器","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 04 00 00 80 3F 55","is_group":false,"down":false,"subCmds":[]},{"name":"toggle_ff 切换前馈开关","intro_on":true,"intro":"翻转前馈总开关 ff_enabled (开启/关闭)","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 05 00 00 80 3F 55","is_group":false,"down":false,"subCmds":[]},{"name":"reset_all 恢复默认","intro_on":true,"intro":"恢复全部默认 pid_design/滤波/前馈/PID配置/信号源参数","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 0F 00 00 80 3F 55","is_group":false,"down":false,"subCmds":[]}]},{"name":"0x1x pid_design 整定","intro_on":true,"intro":"pid_design_t.spec 核心在线参数 (kpv/kiv/kpx/kv/kr 自动重算, 其余参数编译期固定)","hex_on":false,"loop_on":true,"loop_ms":100,"loop_count":1,"cmd_hex":"","is_group":true,"down":false,"subCmds":[{"name":"alpha_v_per_s","intro_on":true,"intro":"速度环带宽 [1, 100] s^-1 (默认 20)","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 10 %% 55","is_group":false,"down":false,"subCmds":[]},{"name":"zeta","intro_on":true,"intro":"速度环阻尼比 [0.5, 3.0] (默认 1.2)","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 11 %% 55","is_group":false,"down":false,"subCmds":[]},{"name":"t_v_ms","intro_on":true,"intro":"内环等效滞后 [<=0 自动, 5, 1000] ms (默认 16)","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 12 %% 55","is_group":false,"down":false,"subCmds":[]}]},{"name":"0x6x 位置跟随信号源","intro_on":true,"intro":"闭环轨迹跟随测试 (0x60~0x63)","hex_on":false,"loop_on":true,"loop_ms":100,"loop_count":1,"cmd_hex":"","is_group":true,"down":true,"subCmds":[{"name":"ref_mode (0:MAN 1:RAMP 2:SINE)","intro_on":true,"intro":"0=手动/滑块, 1=往返斜坡, 2=正弦","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 60 %% 55","is_group":false,"down":false,"subCmds":[]},{"name":"MANUAL 手动/滑块","intro_on":true,"intro":"切回手动目标模式","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 60 00 00 00 00 55","is_group":false,"down":false,"subCmds":[]},{"name":"RAMP 往返斜坡","intro_on":true,"intro":"无扰切入往返斜坡跟随","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 60 00 00 80 3F 55","is_group":false,"down":false,"subCmds":[]},{"name":"SINE 正弦跟随","intro_on":true,"intro":"无扰切入正弦波跟随","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 60 00 00 00 40 55","is_group":false,"down":false,"subCmds":[]},{"name":"amp_deg","intro_on":true,"intro":"往返幅值 [5, 3600] deg (默认 180)","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 61 %% 55","is_group":false,"down":false,"subCmds":[]},{"name":"freq_hz","intro_on":true,"intro":"正弦频率 [0.05, 5.0] Hz (默认 0.5)","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 62 %% 55","is_group":false,"down":false,"subCmds":[]},{"name":"ramp_dps","intro_on":true,"intro":"斜坡转速 [10, 1000] deg/s (默认 360)","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 63 %% 55","is_group":false,"down":false,"subCmds":[]}]},{"name":"0x7x 速度跟随信号源","intro_on":true,"intro":"速度环闭环轨迹跟随测试 (0x70~0x73)","hex_on":false,"loop_on":true,"loop_ms":100,"loop_count":1,"cmd_hex":"","is_group":true,"down":true,"subCmds":[{"name":"vel_ref_mode (0:MAN 1:RAMP 2:SINE)","intro_on":true,"intro":"0=手动/滑块, 1=往返斜坡, 2=正弦","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 70 %% 55","is_group":false,"down":false,"subCmds":[]},{"name":"MANUAL 手动/滑块","intro_on":true,"intro":"切回手动速度模式","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 70 00 00 00 00 55","is_group":false,"down":false,"subCmds":[]},{"name":"RAMP 往返斜坡","intro_on":true,"intro":"自动切 SPEED 并启动往返斜坡跟随","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 70 00 00 80 3F 55","is_group":false,"down":false,"subCmds":[]},{"name":"SINE 正弦跟随","intro_on":true,"intro":"自动切 SPEED 并启动正弦速度跟随","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 70 00 00 00 40 55","is_group":false,"down":false,"subCmds":[]},{"name":"amp_v_cnts (cnt/s)","intro_on":true,"intro":"往返幅值 [100, 9000] cnt/s (默认 4000)","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 71 %% 55","is_group":false,"down":false,"subCmds":[]},{"name":"vel_freq_hz (Hz)","intro_on":true,"intro":"正弦频率 [0.05, 5.0] Hz (默认 0.5)","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 72 %% 55","is_group":false,"down":false,"subCmds":[]},{"name":"ramp_acc_cnts_per_s2 (cnt/s^2)","intro_on":true,"intro":"斜坡加速度 [100, 50000] cnt/s^2 (默认 4000)","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 73 %% 55","is_group":false,"down":false,"subCmds":[]}]},{"name":"快捷阶跃测试","intro_on":true,"intro":"一键自动初始化并执行阶跃测试","hex_on":false,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"","is_group":true,"down":true,"subCmds":[{"name":"速度阶跃 ±4000 (自动切SPD)","intro_on":true,"intro":"自动切 SPEED -> 归零 -> 5 次 ±4000 阶跃 -> 归零","hex_on":false,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"","is_group":true,"down":false,"subCmds":[{"name":"1. 切 SPEED 模式","intro_on":true,"intro":"先切到单速度环模式","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 00 00 00 80 3F 55","is_group":false,"down":false,"subCmds":[]},{"name":"2. 先归零 v=0","intro_on":true,"intro":"停稳到 0 再起阶跃","hex_on":true,"loop_on":true,"loop_ms":300,"loop_count":1,"cmd_hex":"AA 01 00 00 00 00 55","is_group":false,"down":false,"subCmds":[]},{"name":"3. 往返阶跃 ×5","intro_on":true,"intro":"循环 5 次 ±4000 阶跃","hex_on":false,"loop_on":true,"loop_ms":0,"loop_count":5,"cmd_hex":"","is_group":true,"down":false,"subCmds":[{"name":"v = +4000","intro_on":true,"intro":"正向 4000 cnt/s","hex_on":true,"loop_on":true,"loop_ms":1500,"loop_count":1,"cmd_hex":"AA 01 00 00 7A 45 55","is_group":false,"down":false,"subCmds":[]},{"name":"v = -4000","intro_on":true,"intro":"反向 -4000 cnt/s","hex_on":true,"loop_on":true,"loop_ms":1500,"loop_count":1,"cmd_hex":"AA 01 00 00 7A C5 55","is_group":false,"down":false,"subCmds":[]}]},{"name":"4. 结束归零 v=0","intro_on":true,"intro":"测试完毕减速到 0","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 01 00 00 00 00 55","is_group":false,"down":false,"subCmds":[]}]},{"name":"位置阶跃 ±90° (自动切POS+归零)","intro_on":true,"intro":"自动切 POS -> 当前角度归零 -> 限速 4000 -> 5 次 ±90° 阶跃 -> 回零","hex_on":false,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"","is_group":true,"down":false,"subCmds":[{"name":"1. 切 POSITION 模式","intro_on":true,"intro":"先切到位置双环模式","hex_on":true,"loop_on":true,"loop_ms":50,"loop_count":1,"cmd_hex":"AA 00 00 00 00 40 55","is_group":false,"down":false,"subCmds":[]},{"name":"2. 当前角度归零","intro_on":true,"intro":"清零累计编码器角度与控制器","hex_on":true,"loop_on":true,"loop_ms":100,"loop_count":1,"cmd_hex":"AA 04 00 00 80 3F 55","is_group":false,"down":false,"subCmds":[]},{"name":"3. 设限速 max_speed_cnts=4000","intro_on":true,"intro":"避免此前 stop 导致限速为 0","hex_on":true,"loop_on":true,"loop_ms":50,"loop_count":1,"cmd_hex":"AA 01 00 00 7A 45 55","is_group":false,"down":false,"subCmds":[]},{"name":"4. 往返阶跃 ×5","intro_on":true,"intro":"循环 5 次 ±90° 阶跃","hex_on":false,"loop_on":true,"loop_ms":0,"loop_count":5,"cmd_hex":"","is_group":true,"down":false,"subCmds":[{"name":"deg = +90°","intro_on":true,"intro":"+90 度","hex_on":true,"loop_on":true,"loop_ms":1500,"loop_count":1,"cmd_hex":"AA 02 00 00 B4 42 55","is_group":false,"down":false,"subCmds":[]},{"name":"deg = -90°","intro_on":true,"intro":"-90 度","hex_on":true,"loop_on":true,"loop_ms":1500,"loop_count":1,"cmd_hex":"AA 02 00 00 B4 C2 55","is_group":false,"down":false,"subCmds":[]}]},{"name":"5. 结束回零 deg=0°","intro_on":true,"intro":"测试完毕回到 0°","hex_on":true,"loop_on":true,"loop_ms":0,"loop_count":1,"cmd_hex":"AA 02 00 00 00 00 55","is_group":false,"down":false,"subCmds":[]}]}]}]}}
+{
+  "type": "cmds",
+  "vnumber": 140,
+  "ctx": {
+    "name": "yq-task3-f1",
+    "intro_on": true,
+    "intro": "STM32 电机双环在线调参命令集",
+    "hex_on": false,
+    "loop_on": true,
+    "loop_ms": 100,
+    "loop_count": 1,
+    "cmd_hex": "",
+    "is_group": true,
+    "down": true,
+    "subCmds": [
+      {
+        "name": "0x0x 模式与目标",
+        "intro_on": true,
+        "hex_on": false,
+        "loop_on": true,
+        "loop_ms": 100,
+        "loop_count": 1,
+        "cmd_hex": "",
+        "is_group": true,
+        "down": true,
+        "subCmds": [
+          {
+            "name": "mode (0:IDLE 1:SPD 2:POS)",
+            "intro_on": true,
+            "intro": "0=IDLE, 1=SPEED, 2=POSITION",
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 00 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "target_v_cnts / max_speed_cnts",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 01 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "target_deg",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 02 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "IDLE",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 00 00 00 00 00 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "SPEED",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 00 00 00 80 3F 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "POSITION",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 00 00 00 00 40 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "stop (v=0)",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 01 00 00 00 00 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "ctrl_reset",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 03 00 00 80 3F 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "reset_angle",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 04 00 00 80 3F 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "toggle_ff",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 05 00 00 80 3F 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "reset_all",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 0F 00 00 80 3F 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          }
+        ]
+      },
+      {
+        "name": "0x1x pid_design 整定",
+        "intro_on": true,
+        "hex_on": false,
+        "loop_on": true,
+        "loop_ms": 100,
+        "loop_count": 1,
+        "cmd_hex": "",
+        "is_group": true,
+        "down": false,
+        "subCmds": [
+          {
+            "name": "alpha_v_per_s",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 10 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "zeta",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 11 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "t_v_ms",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 12 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          }
+        ]
+      },
+      {
+        "name": "0x6x 位置跟随信号源",
+        "intro_on": true,
+        "hex_on": false,
+        "loop_on": true,
+        "loop_ms": 100,
+        "loop_count": 1,
+        "cmd_hex": "",
+        "is_group": true,
+        "down": true,
+        "subCmds": [
+          {
+            "name": "ref_mode (0:MAN 1:RAMP 2:SINE)",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 60 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "MANUAL",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 60 00 00 00 00 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "RAMP",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 60 00 00 80 3F 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "SINE",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 60 00 00 00 40 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "amp_deg",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 61 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "freq_hz",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 62 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "ramp_dps",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 63 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          }
+        ]
+      },
+      {
+        "name": "0x7x 速度跟随信号源",
+        "intro_on": true,
+        "hex_on": false,
+        "loop_on": true,
+        "loop_ms": 100,
+        "loop_count": 1,
+        "cmd_hex": "",
+        "is_group": true,
+        "down": true,
+        "subCmds": [
+          {
+            "name": "vel_ref_mode (0:MAN 1:RAMP 2:SINE)",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 70 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "MANUAL",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 70 00 00 00 00 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "RAMP",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 70 00 00 80 3F 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "SINE",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 70 00 00 00 40 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "amp_v_cnts (cnt/s)",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 71 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "vel_freq_hz (Hz)",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 72 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          },
+          {
+            "name": "ramp_acc_cnts_per_s2 (cnt/s^2)",
+            "intro_on": true,
+            "hex_on": true,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "AA 73 %% 55",
+            "is_group": false,
+            "down": false,
+            "subCmds": []
+          }
+        ]
+      },
+      {
+        "name": "阶跃测试",
+        "intro_on": true,
+        "hex_on": false,
+        "loop_on": true,
+        "loop_ms": 0,
+        "loop_count": 1,
+        "cmd_hex": "",
+        "is_group": true,
+        "down": true,
+        "subCmds": [
+          {
+            "name": "速度阶跃 ±4000",
+            "intro_on": true,
+            "hex_on": false,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "",
+            "is_group": true,
+            "down": false,
+            "subCmds": [
+              {
+                "name": "1. 切 SPEED 模式",
+                "intro_on": true,
+                "intro": "先切到单速度环模式",
+                "hex_on": true,
+                "loop_on": true,
+                "loop_ms": 0,
+                "loop_count": 1,
+                "cmd_hex": "AA 00 00 00 80 3F 55",
+                "is_group": false,
+                "down": false,
+                "subCmds": []
+              },
+              {
+                "name": "2. 先归零 v=0",
+                "intro_on": true,
+                "intro": "停稳到 0 再起阶跃",
+                "hex_on": true,
+                "loop_on": true,
+                "loop_ms": 300,
+                "loop_count": 1,
+                "cmd_hex": "AA 01 00 00 00 00 55",
+                "is_group": false,
+                "down": false,
+                "subCmds": []
+              },
+              {
+                "name": "3. 往返阶跃 ×5",
+                "intro_on": true,
+                "intro": "循环 5 次 ±4000 阶跃",
+                "hex_on": false,
+                "loop_on": true,
+                "loop_ms": 0,
+                "loop_count": 5,
+                "cmd_hex": "",
+                "is_group": true,
+                "down": false,
+                "subCmds": [
+                  {
+                    "name": "v = +4000",
+                    "intro_on": true,
+                    "intro": "正向 4000 cnt/s",
+                    "hex_on": true,
+                    "loop_on": true,
+                    "loop_ms": 1500,
+                    "loop_count": 1,
+                    "cmd_hex": "AA 01 00 00 7A 45 55",
+                    "is_group": false,
+                    "down": false,
+                    "subCmds": []
+                  },
+                  {
+                    "name": "v = -4000",
+                    "intro_on": true,
+                    "intro": "反向 -4000 cnt/s",
+                    "hex_on": true,
+                    "loop_on": true,
+                    "loop_ms": 1500,
+                    "loop_count": 1,
+                    "cmd_hex": "AA 01 00 00 7A C5 55",
+                    "is_group": false,
+                    "down": false,
+                    "subCmds": []
+                  }
+                ]
+              },
+              {
+                "name": "4. 结束归零 v=0",
+                "intro_on": true,
+                "intro": "测试完毕减速到 0",
+                "hex_on": true,
+                "loop_on": true,
+                "loop_ms": 0,
+                "loop_count": 1,
+                "cmd_hex": "AA 01 00 00 00 00 55",
+                "is_group": false,
+                "down": false,
+                "subCmds": []
+              }
+            ]
+          },
+          {
+            "name": "位置阶跃 ±90°",
+            "intro_on": true,
+            "hex_on": false,
+            "loop_on": true,
+            "loop_ms": 0,
+            "loop_count": 1,
+            "cmd_hex": "",
+            "is_group": true,
+            "down": false,
+            "subCmds": [
+              {
+                "name": "1. 切 POSITION 模式",
+                "intro_on": true,
+                "intro": "先切到位置双环模式",
+                "hex_on": true,
+                "loop_on": true,
+                "loop_ms": 50,
+                "loop_count": 1,
+                "cmd_hex": "AA 00 00 00 00 40 55",
+                "is_group": false,
+                "down": false,
+                "subCmds": []
+              },
+              {
+                "name": "2. 当前角度归零",
+                "intro_on": true,
+                "intro": "清零累计编码器角度与控制器",
+                "hex_on": true,
+                "loop_on": true,
+                "loop_ms": 100,
+                "loop_count": 1,
+                "cmd_hex": "AA 04 00 00 80 3F 55",
+                "is_group": false,
+                "down": false,
+                "subCmds": []
+              },
+              {
+                "name": "3. 设限速 max_speed_cnts=4000",
+                "intro_on": true,
+                "intro": "避免此前 stop 导致限速为 0",
+                "hex_on": true,
+                "loop_on": true,
+                "loop_ms": 50,
+                "loop_count": 1,
+                "cmd_hex": "AA 01 00 00 7A 45 55",
+                "is_group": false,
+                "down": false,
+                "subCmds": []
+              },
+              {
+                "name": "4. 往返阶跃 ×5",
+                "intro_on": true,
+                "intro": "循环 5 次 ±90° 阶跃",
+                "hex_on": false,
+                "loop_on": true,
+                "loop_ms": 0,
+                "loop_count": 5,
+                "cmd_hex": "",
+                "is_group": true,
+                "down": false,
+                "subCmds": [
+                  {
+                    "name": "deg = +90°",
+                    "intro_on": true,
+                    "intro": "+90 度",
+                    "hex_on": true,
+                    "loop_on": true,
+                    "loop_ms": 1500,
+                    "loop_count": 1,
+                    "cmd_hex": "AA 02 00 00 B4 42 55",
+                    "is_group": false,
+                    "down": false,
+                    "subCmds": []
+                  },
+                  {
+                    "name": "deg = -90°",
+                    "intro_on": true,
+                    "intro": "-90 度",
+                    "hex_on": true,
+                    "loop_on": true,
+                    "loop_ms": 1500,
+                    "loop_count": 1,
+                    "cmd_hex": "AA 02 00 00 B4 C2 55",
+                    "is_group": false,
+                    "down": false,
+                    "subCmds": []
+                  }
+                ]
+              },
+              {
+                "name": "5. 结束回零 deg=0°",
+                "intro_on": true,
+                "intro": "测试完毕回到 0°",
+                "hex_on": true,
+                "loop_on": true,
+                "loop_ms": 0,
+                "loop_count": 1,
+                "cmd_hex": "AA 02 00 00 00 00 55",
+                "is_group": false,
+                "down": false,
+                "subCmds": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

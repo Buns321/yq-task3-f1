@@ -1,4 +1,4 @@
-import math, re
+import argparse, math, re
 from pathlib import Path
 import numpy as np
 
@@ -21,7 +21,15 @@ def cnum(s):
 
 design = match(r"static\s+const\s+pid_design_t\s+default_pid_design\s*=\s*\{(.*?)\n\};", "default_pid_design", re.S)
 define = lambda n: cnum(match(rf"^\s*#define\s+{n}\s+(.+)$", f"#define {n}", re.M))
-field = lambda n: match(rf"\.{n}\s*=\s*([^,\n]+)", f".{n}").strip()
+
+
+def field(n):
+    m = re.search(rf"\.{n}\s*=\s*([^,\n]+)", design)
+    if not m:
+        raise ValueError(f"在 default_pid_design 中找不到 .{n}")
+    return m.group(1).strip()
+
+
 TS_MS = define("CTRL_PERIOD_MS")
 DX_MIN_CNT = define("MOTOR_DX_MIN_CNT")
 U_MAX_DUTY = define("MOTOR_U_MAX_DUTY")
@@ -30,12 +38,25 @@ DPHI_MAX_DEG = cnum(field("dphi_max_deg"))
 DU_ALLOW_DUTY = cnum(field("du_allow_duty"))
 ZERO_CANCEL = field("zero_cancel").lower() == "true"
 
-# main.c 中没有对应项的离线计算假设
-LAMBDA = 1.5
-NS = 10
+# main.c 中没有对应项的离线计算假设（对照 devdoc/02）
+DEFAULT_LAMBDA = 1.5  # 默认推荐提速倍数（软下界，硬下界为 Kpv > 0）
+NS_MIN = 6            # 采样拍数硬下限（对应采样率硬上界，devdoc/02: Ns = 6~10）
+NS_REC = 10           # 保守推荐采样拍数（软上界）
 DPHI_DELAY_MAX_DEG = 20.0
 DV_LIN_CNTS = 2000.0
 D_ZERO_EPS = 1e-3  # 空载时若 |d| 小于该值，按静摩擦死区 d=0 处理
+
+
+def parse_args():
+    p = argparse.ArgumentParser(description="电机开环标定拟合与 PID 带宽可行域计算")
+    p.add_argument(
+        "-l", "--lambda", dest="lam", type=float, default=None,
+        help=f"期望闭环提速倍数 λ = α_v * τ (正数，不传则交互输入，默认 {DEFAULT_LAMBDA:g})",
+    )
+    args = p.parse_args()
+    if args.lam is not None and (not math.isfinite(args.lam) or args.lam <= 0):
+        p.error("--lambda 必须为正数")
+    return args
 
 
 def read_test_result():
@@ -74,6 +95,27 @@ def ask_loaded():
         print("请输入 y 或 n")
 
 
+def ask_lambda(lam_min, lam_max, default):
+    while True:
+        try:
+            ans = input(
+                f"输入期望提速倍数 λ (可行区间 [{lam_min:.2f}, {lam_max:.2f}], 默认 {default:.2f}): "
+            ).strip()
+        except EOFError:
+            return default
+        if not ans:
+            return default
+        try:
+            val = float(ans)
+        except ValueError:
+            print("请输入数字")
+            continue
+        if math.isfinite(val) and lam_min <= val <= lam_max:
+            return val
+        print(f"λ 需在 [{lam_min:.2f}, {lam_max:.2f}] 内才能保证可行域非空")
+
+
+args = parse_args()
 raw = read_test_result()
 is_loaded = ask_loaded()
 
@@ -120,7 +162,8 @@ def fit_dir(mask, sign):
 pos_fit = fit_dir(v_fit > 0, 1.0)
 neg_fit = fit_dir(v_fit < 0, -1.0)
 
-vt, v2 = t632[t632 > 0], t2[t2 > 0]
+valid2 = t2 > 0
+vt, v2 = t632[t632 > 0], t2[valid2]
 tau632 = vt.mean() / 1000.0 if len(vt) else float("nan")
 tau2 = v2.mean() / 1000.0 if len(v2) else float("nan")
 use2 = bool(len(v2))
@@ -128,7 +171,8 @@ tau = tau2 if use2 else tau632
 if not np.isfinite(tau) or tau <= 0:
     raise SystemExit("没有有效的 tau_2pt / t632 数据")
 M = C * tau
-tdm = float(td.mean()) if len(td) else 0.0
+td_valid = td[valid2] if (len(td) and len(t2) == len(td) and np.any(valid2)) else td
+tdm = float(td_valid.mean()) if len(td_valid) else 0.0
 if tdm < 0:
     print(f"! 平均 td={tdm:.2f} ms 为负，按物理纯滞后下限 0 处理")
     tdm = 0.0
@@ -174,7 +218,7 @@ print(f"    tau = {tau * 1000.0:.4f}f")
 print(f"    T_d = {tdm:.2f}f")
 if pos_fit is not None or neg_fit is not None:
     print()
-    print("正反转分向拟合 (检查物理不对称):")
+    print("正反转分向拟合:")
     if pos_fit is not None:
         print(f"    正转 (v > 0): C+ = {pos_fit[0]:.6e}f, d+ = {pos_fit[1]:.6f}f")
     if neg_fit is not None:
@@ -188,8 +232,9 @@ print()
 # alpha_v_per_s 与 t_v_ms 范围（devdoc/02）
 ts, tau_s, td_s = TS_MS / 1000.0, tau, tdm / 1000.0
 akp = 1 / (2 * ZETA * tau_s) if ZETA > 0 and tau_s > 0 else math.inf
-lb = max(LAMBDA / tau_s, akp) if tau_s > 0 else math.inf
-ub_s = 1 / (NS * ts) if NS > 0 and ts > 0 else math.inf
+lb_hard = akp
+ub_s_hard = 1 / (NS_MIN * ts) if NS_MIN > 0 and ts > 0 else math.inf
+ub_s_rec = 1 / (NS_REC * ts) if NS_REC > 0 and ts > 0 else math.inf
 ub_d = math.radians(DPHI_DELAY_MAX_DEG) / td_s if td_s > 0 else math.inf
 um = U_MAX_DUTY - abs(d)
 ub_sat = ((um / DV_LIN_CNTS + C) / (2 * ZETA * M) if um >= 0 else 0.0) if DV_LIN_CNTS > 0 and ZETA > 0 and M > 0 else math.inf
@@ -216,12 +261,13 @@ def noise_ub():
 
 ub_noise = noise_ub()
 bounds = (
-    ("采样率", ub_s),
+    (f"采样率(Ns={NS_MIN})", ub_s_hard),
     ("纯滞后", ub_d),
     ("噪声", ub_noise),
     ("饱和", ub_sat),
 )
-ub_name, ub = min(bounds, key=lambda item: item[1])
+ub_name, ub_hard = min(bounds, key=lambda item: item[1])
+ub_rec = min(ub_s_rec, ub_hard)
 
 
 def tv_ms(a):
@@ -234,11 +280,32 @@ def tv_ms(a):
     return (1 / (tau_s * a * a) + td_s) * 1000.0
 
 
-print(f"->  alpha_v_per_s: [{lb:.4f}, {ub:.4f}] s^-1")
-print(f"    下界: λ/τ={LAMBDA / tau_s:.4f}, 1/(2ζτ)={akp:.4f}")
-print(f"    上界: 采样={ub_s:.4f}, 纯滞后={ub_d:.4f}, 噪声={ub_noise:.4f}, 饱和={ub_sat:.4f}")
-if lb > ub:
-    print("  ! 可行域为空")
+if lb_hard > ub_hard:
+    print(f"->  alpha_v_per_s 硬可行域为空: [{lb_hard:.4f}, {ub_hard:.4f}] s^-1 (瓶颈: {ub_name})")
+    print(f"    下界: Kpv>0={akp:.4f}")
+    print(f"    上界: 采样(Ns={NS_MIN})={ub_s_hard:.4f}, 纯滞后={ub_d:.4f}, 噪声={ub_noise:.4f}, 饱和={ub_sat:.4f}")
 else:
-    lo, hi = sorted((tv_ms(lb), tv_ms(ub)))
-    print(f"   t_v_ms:        [{lo:.4f}, {hi:.4f}] ms")
+    lam_min = lb_hard * tau_s
+    lam_max = ub_hard * tau_s
+    lam_rec_max = ub_rec * tau_s
+    print(f"->  保证可行域非空的 λ 区间: [{lam_min:.2f}, {lam_max:.2f}] (保守 Ns={NS_REC} 上限: {lam_rec_max:.2f}, 瓶颈: {ub_name})")
+    print(f"    硬件边界: Kpv>0={akp:.4f} | 采样(Ns={NS_MIN})={ub_s_hard:.4f}, 采样(Ns={NS_REC})={ub_s_rec:.4f}, 纯滞后={ub_d:.4f}, 噪声={ub_noise:.4f}, 饱和={ub_sat:.4f}")
+
+    if args.lam is not None:
+        LAMBDA = args.lam
+    else:
+        lam_default = DEFAULT_LAMBDA if lam_min <= DEFAULT_LAMBDA <= lam_max else min(max(1.0, lam_min), lam_max)
+        LAMBDA = ask_lambda(lam_min, lam_max, lam_default)
+
+    lb_sel = max(LAMBDA / tau_s, lb_hard)
+    print()
+    print(f"->  按 λ = {LAMBDA:g} 计算的可行域:")
+    if lb_sel > ub_hard:
+        print(f"  ! 所选 λ={LAMBDA:g} 超出上限 {lam_max:.2f}，可行域为空: [{lb_sel:.4f}, {ub_hard:.4f}] s^-1")
+    else:
+        print(f"    alpha_v_per_s: [{lb_sel:.4f}, {ub_hard:.4f}] s^-1")
+        lo, hi = sorted((tv_ms(lb_sel), tv_ms(ub_hard)))
+        print(f"    t_v_ms:        [{lo:.4f}, {hi:.4f}] ms")
+        if lb_sel <= ub_rec:
+            lo_r, hi_r = sorted((tv_ms(lb_sel), tv_ms(ub_rec)))
+            print(f"    (保守 Ns={NS_REC} 子区间: alpha_v=[{lb_sel:.4f}, {ub_rec:.4f}] s^-1, t_v=[{lo_r:.4f}, {hi_r:.4f}] ms)")

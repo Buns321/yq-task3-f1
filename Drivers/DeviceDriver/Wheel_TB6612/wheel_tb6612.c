@@ -35,8 +35,9 @@ static void _set_duty_signed(wheel_base_t *this, float duty_signed) {
     _write_dir(self, GPIO_PIN_RESET, GPIO_PIN_SET);
     self->pwm.ops->set_duty(&self->pwm, -duty_signed);
   } else {
+    /* 零占空比保持 Short Brake (与 PWM=L 期间一致)，避免在 duty=0 处从能耗制动跳变到自由滑行 */
     self->pwm.ops->set_duty(&self->pwm, 0.0f);
-    _write_dir(self, GPIO_PIN_RESET, GPIO_PIN_RESET);
+    _write_dir(self, GPIO_PIN_SET, GPIO_PIN_SET);
   }
 }
 

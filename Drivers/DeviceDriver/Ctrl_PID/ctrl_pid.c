@@ -117,7 +117,11 @@ static void _pid_step(ctrl_base_t *this) {
     this->angle_err_deg = 0.0f;
     ((ctrl_pid_t *)this)->pos_ff_out = 0.0f;
     this->duty_out = 0.0f;
-    this->hw->ops->set_duty_signed(this->hw, 0.0f);
+    if (this->hw->ops->coast != NULL) {
+      this->hw->ops->coast(this->hw);
+    } else if (this->hw->ops->set_duty_signed != NULL) {
+      this->hw->ops->set_duty_signed(this->hw, 0.0f);
+    }
     return;
   }
 
@@ -224,9 +228,12 @@ static void _pid_set_mode(ctrl_base_t *this, wheel_ctrl_mode_e mode) {
     this->angle_err_deg = 0.0f;
     ((ctrl_pid_t *)this)->pos_ff_out = 0.0f;
     this->duty_out = 0.0f;
-    if (this->hw != NULL && this->hw->ops != NULL &&
-        this->hw->ops->set_duty_signed != NULL) {
-      this->hw->ops->set_duty_signed(this->hw, 0.0f);
+    if (this->hw != NULL && this->hw->ops != NULL) {
+      if (this->hw->ops->coast != NULL) {
+        this->hw->ops->coast(this->hw);
+      } else if (this->hw->ops->set_duty_signed != NULL) {
+        this->hw->ops->set_duty_signed(this->hw, 0.0f);
+      }
     }
     return;
   }
