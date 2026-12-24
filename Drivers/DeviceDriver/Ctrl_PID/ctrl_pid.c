@@ -433,13 +433,14 @@ static void _update_design(ctrl_pid_t *this, const pid_design_t *design, bool fo
                   : kpx_tv;
   float kpx = (kpx_tv < kpx_brk) ? kpx_tv : kpx_brk;
 
-  float dphi_deg = design->spec.dphi_max_deg;
+  float dphi_deg = (design->spec.dphi_max_deg > 0.0f) ? design->spec.dphi_max_deg : 15.0f;
   if (dphi_deg < 5.0f) dphi_deg = 5.0f;
   if (dphi_deg > 45.0f) dphi_deg = 45.0f;
   float dphi_rad = dphi_deg * 0.0174532925f;
   float kv_lo = 1.0f - expf(-(design->spec.alpha_v_per_s * ts_s) / tanf(dphi_rad));
+  float du_allow = (design->spec.du_allow_duty > 0.0f) ? design->spec.du_allow_duty : 0.03f;
   float kv_hi = (kpv * design->fixed.dx_min_cnt > 1e-9f)
-                ? ((design->spec.du_allow_duty * ts_s) /
+                ? ((du_allow * ts_s) /
                    (kpv * design->fixed.dx_min_cnt))
                 : 1.0f;
   if (kv_lo < 0.05f) kv_lo = 0.05f;

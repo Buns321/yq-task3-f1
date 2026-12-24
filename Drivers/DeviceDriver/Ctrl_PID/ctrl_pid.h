@@ -23,8 +23,8 @@ typedef struct _pid_design_spec_t {
   float alpha_v_per_s;      /* 主自由度：速度环期望衰减速率/带宽 (s^-1) */
   float zeta;               /* 速度环期望阻尼比 (无量纲, 标准 PI 默认 1.2) */
   float t_v_ms;             /* 内环等效滞后 (ms, <= 0 按 02 篇公式自动计算) */
-  float dphi_max_deg;       /* 速度滤波在 alpha_v_per_s 处允许最大相位滞后 (deg) */
-  float du_allow_duty;      /* 单脉冲允许控制输出抖动上限 (duty) */
+  float dphi_max_deg;       /* 速度滤波在 alpha_v_per_s 处允许最大相位滞后 (deg, <= 0 默认 15.0) */
+  float du_allow_duty;      /* 单脉冲允许控制输出抖动上限 (duty, <= 0 默认 0.03) */
   float t_smooth_ms;        /* 双环位置目标平滑时间 (ms, <= 0 关闭即 kr = 1.0) */
   bool zero_cancel;         /* 单速度环是否启用零点对消 kr */
 

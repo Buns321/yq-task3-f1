@@ -20,13 +20,17 @@ def cnum(s):
 
 
 design = match(r"static\s+const\s+pid_design_t\s+default_pid_design\s*=\s*\{(.*?)\n\};", "default_pid_design", re.S)
+pid_cfg_v_m = re.search(r"static\s+const\s+pid_cfg_t\s+default_pid_cfg_v\s*=\s*\{(.*?)\n\};", src, re.S)
+pid_cfg_v = pid_cfg_v_m.group(1) if pid_cfg_v_m else ""
 define = lambda n: cnum(match(rf"^\s*#define\s+{n}\s+(.+)$", f"#define {n}", re.M))
 
 
-def field(n):
-    m = re.search(rf"\.{n}\s*=\s*([^,\n]+)", design)
+def field(n, block=design, block_name="default_pid_design", default=None):
+    m = re.search(rf"\.{n}\s*=\s*([^,\n]+)", block)
     if not m:
-        raise ValueError(f"在 default_pid_design 中找不到 .{n}")
+        if default is not None:
+            return default
+        raise ValueError(f"在 {block_name} 中找不到 .{n}")
     return m.group(1).strip()
 
 
@@ -34,9 +38,10 @@ TS_MS = define("CTRL_PERIOD_MS")
 DX_MIN_CNT = define("MOTOR_DX_MIN_CNT")
 U_MAX_DUTY = define("MOTOR_U_MAX_DUTY")
 ZETA = cnum(field("zeta"))
-DPHI_MAX_DEG = cnum(field("dphi_max_deg"))
-DU_ALLOW_DUTY = cnum(field("du_allow_duty"))
-ZERO_CANCEL = field("zero_cancel").lower() == "true"
+DPHI_MAX_DEG = cnum(field("dphi_max_deg", default="15.0"))
+DU_ALLOW_DUTY = cnum(field("du_allow_duty", default="0.03"))
+_ip_m = re.search(r"\.p_on_measurement\s*=\s*([^,\n]+)", pid_cfg_v)
+IS_IP = (_ip_m.group(1).strip().lower() == "true") if _ip_m else False
 
 # main.c 中没有对应项的离线计算假设（对照 devdoc/02）
 DEFAULT_LAMBDA = 1.5  # 默认推荐提速倍数（软下界，硬下界为 Kpv > 0）
@@ -275,7 +280,7 @@ def tv_ms(a):
         return td_s * 1000.0 if a > 0 and math.isfinite(td_s) else math.inf
     if a <= 0 or tau_s <= 0 or ZETA <= 0:
         return math.inf
-    if ZERO_CANCEL:
+    if IS_IP:
         return (2 * ZETA / a + td_s) * 1000.0
     return (1 / (tau_s * a * a) + td_s) * 1000.0
 

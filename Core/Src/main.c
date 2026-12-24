@@ -128,9 +128,6 @@ static const pid_design_t default_pid_design = {
     .zeta              = 1.2f,
     .t_v_ms            = 25.0f,
 
-    .dphi_max_deg      = 15.0f,
-    .du_allow_duty     = 0.03f,
-
     .t_smooth_ms       = 0.0f,
     .zero_cancel       = true,
 
