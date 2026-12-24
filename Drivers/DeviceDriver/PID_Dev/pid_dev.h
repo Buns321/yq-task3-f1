@@ -28,6 +28,7 @@ typedef struct _pid_cfg_t {
   float deadband;           /* 误差死区阈值: |err| <= 阈值时视误差为 0 (<= 0 关闭) */
   float d_filter_beta;      /* 不完全微分低通滤波系数 beta in [0, 1), 0 为不滤波 */
   float du_max;             /* 单拍最大输出变化量限幅 (<= 0 关闭) */
+  bool p_on_measurement;    /* true: 比例先行/I-P结构(对测量值取负比例); false: 对误差取比例 */
   bool d_on_measurement;    /* true: 微分先行(对测量值求负微分); false: 对误差求微分 */
   bool anti_windup;         /* true: 遇限削弱抗饱和(输出饱和时阻止同向累积) */
 } pid_cfg_t;

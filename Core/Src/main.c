@@ -124,15 +124,15 @@ static const pid_design_t default_pid_design = {
     .v_max_cnts      = MOTOR_V_MAX_CNTS,
   },
   .spec = {
-    .alpha_v_per_s     = 27.0f,
+    .alpha_v_per_s     = 32.0f,
     .zeta              = 1.2f,
-    .t_v_ms            = 32.0f,
+    .t_v_ms            = 25.0f,
 
     .dphi_max_deg      = 15.0f,
     .du_allow_duty     = 0.03f,
 
     .t_smooth_ms       = 0.0f,
-    .zero_cancel       = false,
+    .zero_cancel       = true,
 
     .vel_ff_scale      = 1.0f,
     .acc_ff_scale      = 0.95f,
@@ -154,6 +154,7 @@ static const pid_cfg_t default_pid_cfg_v = {
   .deadband         = 0.0f,
   .d_filter_beta    = 0.0f,
   .du_max           = 0.0f,
+  .p_on_measurement = false,
   .d_on_measurement = false,
   .anti_windup      = true,
 };
@@ -169,6 +170,7 @@ static const pid_cfg_t default_pid_cfg_x = {
   .deadband         = MOTOR_DX_MIN_CNT,
   .d_filter_beta    = 0.0f,
   .du_max           = 0.0f,
+  .p_on_measurement = false,
   .d_on_measurement = false,
   .anti_windup      = true,
 };

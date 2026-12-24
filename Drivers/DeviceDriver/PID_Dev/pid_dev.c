@@ -43,8 +43,8 @@ static float _update_position(pid_dev_t *this, float target, float measure, floa
     this->initialized = true;
   }
 
-  /* 比例项 P */
-  float p_out = cfg->kp * err;
+  /* 比例项 P (支持比例先行 / I-P 结构) */
+  float p_out = cfg->p_on_measurement ? (-cfg->kp * measure) : (cfg->kp * err);
 
   /* 微分项 D (支持微分先行 + 不完全微分低通滤波) */
   float d_out = _calc_d_term(this, err, measure, dt_s);
@@ -118,8 +118,13 @@ static float _update_incremental(pid_dev_t *this, float target, float measure, f
     this->initialized = true;
   }
 
-  /* 比例增量 ΔP[k] (首拍从 0 起步等价 Kp*e[0], 后续为 Kp*(e[k] - e[k-1])) */
-  float dp = first_tick ? (cfg->kp * err) : (cfg->kp * (err - this->prev_err));
+  /* 比例增量 ΔP[k] (支持比例先行 / I-P 结构) */
+  float dp;
+  if (cfg->p_on_measurement) {
+    dp = first_tick ? (-cfg->kp * measure) : (-cfg->kp * (measure - this->prev_measure));
+  } else {
+    dp = first_tick ? (cfg->kp * err) : (cfg->kp * (err - this->prev_err));
+  }
 
   /* 积分增量 ΔI[k] (梯形积分 + 积分分离) */
   float di = 0.0f;

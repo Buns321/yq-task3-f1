@@ -411,10 +411,13 @@ static void _update_design(ctrl_pid_t *this, const pid_design_t *design, bool fo
   }
   float kiv = m * design->spec.alpha_v_per_s * design->spec.alpha_v_per_s;
 
+  bool is_ip = this->has_vel_ctrl && this->vel_ctrl.cfg.p_on_measurement;
+
   float tv = 0.0f;
   if (design->spec.t_v_ms > 0.0f) {
     tv = design->spec.t_v_ms * DEV_MS_TO_S;
-  } else if (design->spec.zero_cancel) {
+  } else if (is_ip) {
+    /* 位置外环下 zero_cancel 不作用于 v_ref，仅 I-P 真正消除了内环零点 */
     tv = (design->spec.alpha_v_per_s > 1e-6f)
          ? (2.0f * design->spec.zeta / design->spec.alpha_v_per_s + td_s) : td_s;
   } else {
@@ -447,9 +450,13 @@ static void _update_design(ctrl_pid_t *this, const pid_design_t *design, bool fo
   if (kv < 0.05f) kv = 0.05f;
   if (kv > 1.0f) kv = 1.0f;
 
+  /* 单速度环零点对消：若开启速度前馈 C*v_ref，闭环分子一次项为 (Kpv + C_ff) */
+  float vel_ff_c = (this->cfg.ff_enabled && design->spec.vel_ff_scale > 0.0f)
+                   ? (design->spec.vel_ff_scale * design->fixed.c_duty_per_cnts) : 0.0f;
+  float zero_num = (is_ip ? 0.0f : kpv) + vel_ff_c;
   float kr = 1.0f;
-  if (cur_mode == WHEEL_CTRL_MODE_SPEED && design->spec.zero_cancel && kpv > 1e-9f) {
-    kr = 1.0f - expf(-(kiv / kpv) * ts_s);
+  if (cur_mode == WHEEL_CTRL_MODE_SPEED && design->spec.zero_cancel && zero_num > 1e-9f) {
+    kr = 1.0f - expf(-(kiv / zero_num) * ts_s);
   } else if (design->spec.t_smooth_ms > 0.0f) {
     kr = 1.0f - expf(-3.0f * ts_s / (design->spec.t_smooth_ms * DEV_MS_TO_S));
   }
@@ -515,6 +522,7 @@ static void _set_ff_enabled(ctrl_pid_t *this, bool enabled) {
   this->cfg.ff_enabled = enabled;
   this->ff_initialized = false;
   this->pos_ff_initialized = false;
+  this->design_inited = false;
   if (!enabled) {
     this->pos_ff_out = 0.0f;
   }
