@@ -64,14 +64,14 @@ list(REMOVE_DUPLICATES DEVICE_DRIVER_INCLUDE_DIRS)
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     ${DEVICE_DRIVER_SOURCES}
-    Middlewares/SEGGER_RTT/SEGGER_RTT.c
+    ThirdParty/SEGGER_RTT/SEGGER_RTT.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     ${DEVICE_DRIVER_INCLUDE_DIRS}
-    ${CMAKE_CURRENT_SOURCE_DIR}/Middlewares/SEGGER_RTT
+    ${CMAKE_CURRENT_SOURCE_DIR}/ThirdParty/SEGGER_RTT
 )
 
 # Add project symbols (macros)
